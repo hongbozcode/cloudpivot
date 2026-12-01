@@ -31,26 +31,26 @@ pdf_lock = Lock()
 
 
 @dataclass(frozen=True)
-class PdfPreview:
+class VisualPreview:
     png: bytes
-    page_count: int
+    position_count: int
 
 
-def _pdf_preview(path: Path, index: int) -> PdfPreview:
+def pdf_preview(source: Path | bytes, index: int, *, thumbnail: bool = False) -> VisualPreview:
     # PDFium only allows one caller at a time, including across separate documents.
-    with pdf_lock, PdfDocument(path) as document:
+    with pdf_lock, PdfDocument(source) as document:
         count = len(document)
-        if index >= count:
-            raise ValueError('PDF 页码超出范围。')
+        if not 0 <= index < count:
+            raise ValueError('页码超出范围。')
         with closing(document[index]) as page:
             longest_side = max(page.get_size())
             if not math.isfinite(longest_side) or longest_side <= 0:
                 raise ValueError('PDF 页面大小无效。')
-            scale = min(2, 1600 / longest_side)
+            scale = min(2, (320 if thumbnail else 1600) / longest_side)
             with closing(page.render(scale=scale, limit_image_cache=True)) as bitmap:
                 with bitmap.to_pil() as image, io.BytesIO() as output:
                     image.save(output, format='PNG')
-                    return PdfPreview(output.getvalue(), count)
+                    return VisualPreview(output.getvalue(), count)
 
 
 def _text(data: bytes, *, truncated: bool = False) -> str:
@@ -91,14 +91,12 @@ def _workbook_preview(path: Path, extension: str, sheet: int) -> dict:
             book.close()
 
 
-def make_preview(path: Path, extension: str, sheet: int, page: int) -> dict | PdfPreview | str | None:
+def make_preview(path: Path, extension: str, sheet: int) -> dict | str | None:
     """Return structured data or the media type for an inline binary preview."""
     if path.stat().st_size > MAX_PREVIEW_BYTES:
         raise ValueError('文件超过在线预览大小上限。')
     if extension in IMAGE_TYPES:
         return IMAGE_TYPES[extension]
-    if extension == '.pdf':
-        return _pdf_preview(path, page)
     if extension in WORKBOOK_FORMATS:
         return _workbook_preview(path, extension, sheet)
     if extension == '.csv':

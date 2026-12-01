@@ -84,6 +84,32 @@ def _read_regular(path: Path, limit: int) -> bytes:
         return stream.read(limit + 1)
 
 
+def render(request: dict, timeout: int) -> dict:
+    extension = request['extension']
+    view = request['view']
+    allowed = {'.docx': ('page',), '.pptx': ('page',), '.xlsx': ('chart', 'print')}
+    if view not in allowed.get(extension, ()):
+        raise ValueError('Invalid render format')
+    data = base64.b64decode(request['data'], validate=True)
+    if not 0 < len(data) <= MAX_FILE:
+        raise ValueError('Invalid render input size')
+    with TemporaryDirectory(prefix='document-render-', dir='/tmp') as work:
+        source = Path(work) / f'document{extension}'
+        target = Path(work) / ('preview.png' if view == 'chart' else 'preview.pdf')
+        source.write_bytes(data)
+        with ZipFile(source) as archive:
+            if sum(entry.file_size for entry in archive.infolist()) > 64 * 1024 * 1024:
+                raise ValueError('Office document exceeds uncompressed size limit')
+        process = subprocess.run([
+            '/usr/bin/python3', str(Path(__file__).with_name('render.py')), str(source), str(target),
+            view, str(int(request['sheet'])), str(int(request['page'])),
+        ], capture_output=True, check=True, timeout=timeout - 2)
+        reply = json.loads(process.stdout)
+        if not reply.get('missing'):
+            reply['data'] = base64.b64encode(_read_regular(target, MAX_FILE)).decode('ascii')
+        return reply
+
+
 def execute(request: dict) -> dict:
     # Leave time to emit the result and let the host clean up the container.
     deadline = monotonic() + request['timeout'] - 2
@@ -145,7 +171,8 @@ if __name__ == '__main__':
             setattr(recalc, 'MAX_LOCATIONS', sys.maxsize)
             reply = recalc.recalc(sys.argv[2], timeout=int(sys.argv[3]))
         else:
-            reply = execute(json.load(sys.stdin))
+            request = json.load(sys.stdin)
+            reply = render(request['render'], request['timeout']) if 'render' in request else execute(request)
         json.dump(reply, sys.stdout)
     except subprocess.TimeoutExpired:
         sys.exit(124)

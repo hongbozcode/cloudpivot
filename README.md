@@ -66,6 +66,10 @@ docker build -f docker/document/Dockerfile -t cloudpivot-document:1 .
 容器每次调用独立创建，仅接收当前会话中声明的输入，执行时断网。文件校验通过后才会交付。
 编辑默认另存，明确要求覆盖时会先校验再替换原件。工作簿保留未能重算的公式并报告相关单元格。
 
+文件抽屉可查看 PDF、PPTX 和 DOCX 的指定页面或缩略图，并下载当前截图。XLSX 可以在表格、
+图表和已定义的打印区域之间切换。Office 预览使用上述镜像内的 LibreOffice，已有镜像需要从当前
+Dockerfile 重新构建。PPTX 和 DOCX 的版面质检使用会话图像模型，检查过的页面会随该版本显示。
+
 也可以在 Linux 虚拟机里使用现有的 Docker Engine。Windows 只需在 `PATH` 中提供 Docker CLI，
 并在启动 CloudPivot 的环境中设置 `DOCKER_HOST=ssh://账号@虚拟机地址`。SSH 账号需要密钥登录和
 运行 Docker 的权限，镜像需要构建在这个引擎上。声明的文件通过 Docker 连接传输，虚拟机无需挂载工作区。

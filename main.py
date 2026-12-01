@@ -35,7 +35,7 @@ def create_app(
         app.add_middleware(
             CORSMiddleware, allow_origins=list(settings.cors_origins),
             allow_credentials=True, allow_methods=['GET', 'POST', 'PATCH'],
-            allow_headers=['Content-Type'], expose_headers=[files.PDF_PAGES_HEADER],
+            allow_headers=['Content-Type'], expose_headers=[files.PDF_PAGES_HEADER, files.QUALITY_PAGES_HEADER],
         )
 
     @app.middleware('http')
@@ -63,6 +63,7 @@ def create_app(
     app.include_router(accounts.router)
     app.include_router(chat.router)
     app.include_router(files.router)
+    app.include_router(files.artifact_router)
     app.include_router(platform.router)
     app.include_router(models.router)
     app.include_router(mcp.router)

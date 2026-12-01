@@ -2,6 +2,7 @@
 !docker/
 !docker/document/
 !docker/document/runner.py
+!docker/document/render.py
 !content/
 !content/skills/
 !content/skills/ANTHROPIC_SOURCE.md

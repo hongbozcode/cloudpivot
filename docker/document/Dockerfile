@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir \
     python-pptx==1.0.2 pytesseract==0.3.13 reportlab==4.4.4
 RUN npm install --prefix /opt/cloudpivot --omit=dev --ignore-scripts --no-audit --no-fund \
     docx@9.5.1 exceljs@4.4.0 pptxgenjs@4.0.1 && npm cache clean --force
+RUN apt-get update && apt-get install -y --no-install-recommends python3-uno \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY content/skills/pdf/ /opt/cloudpivot/skills/pdf/
 COPY content/skills/pptx/ /opt/cloudpivot/skills/pptx/
@@ -17,6 +19,7 @@ COPY content/skills/xlsx/ /opt/cloudpivot/skills/xlsx/
 COPY content/skills/docx/ /opt/cloudpivot/skills/docx/
 COPY content/skills/ANTHROPIC_SOURCE.md content/skills/ANTHROPIC_THIRD_PARTY_NOTICES.md /opt/cloudpivot/skills/
 COPY docker/document/runner.py /opt/cloudpivot/runner.py
+COPY docker/document/render.py /opt/cloudpivot/render.py
 
 ENV HOME=/tmp NODE_PATH=/opt/cloudpivot/node_modules PYTHONDONTWRITEBYTECODE=1
 USER 65532:65532

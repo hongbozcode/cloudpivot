@@ -11,6 +11,8 @@ TOOL_LABELS = {
     'read_document': '读取文档',
     'create_document': '生成文档',
     'execute_document': '处理复杂文档',
+    'inspect_document_layout': '检查文档版面',
+    'export_document_screenshot': '导出文档截图',
     'read_file': '读取文件',
     'ls': '查看工作区',
     'glob': '查找文件',

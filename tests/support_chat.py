@@ -162,10 +162,78 @@ class TestPlatformVision(TestChatModel):
     model_id: str
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        image = messages[-1].content[1]['image_url']['url']
+        image = next(block['image_url']['url'] for block in messages[-1].content if block['type'] == 'image_url')
         if not image.startswith('data:image/png;base64,'):
             raise ValueError('Expected an uploaded PNG')
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=f'视觉模型 {self.model_id} 读取了 PNG'))])
+
+
+class DocumentLayoutVision(TestChatModel):
+    only_first_page: bool = False
+    malformed_first_response: bool = False
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        from base64 import b64decode
+        from io import BytesIO
+
+        from PIL import Image
+
+        prompt, *blocks = messages[-1].content
+        assert all(word in prompt['text'] for word in ('裁切', '重叠', '图表位置', '字体回退'))
+        if self.malformed_first_response:
+            if len(blocks) % 2 == 0:
+                return ChatResult(generations=[ChatGeneration(message=AIMessage(content='输出格式错误'))])
+            assert '仅返回有效 JSON' in blocks.pop()['text']
+        results = []
+        for label, image in zip(blocks[::2], blocks[1::2], strict=True):
+            position = int(label['text'].split()[1])
+            uri = image['image_url']['url']
+            assert uri.startswith('data:image/png;base64,')
+            with Image.open(BytesIO(b64decode(uri.split(',', 1)[1]))) as page:
+                assert page.width >= 200 and page.height >= 200
+                page.load()
+            if not (self.only_first_page and results):
+                results.append({'page': position, 'checked': True, 'findings': []})
+        reply = json.dumps({'pages': results})
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
+
+
+class DocumentVisualChat(TestChatModel):
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        last = messages[-1]
+        prompt = next(message.text for message in reversed(messages) if isinstance(message, HumanMessage))
+        if prompt.startswith('检查 Office 版面'):
+            source = prompt.splitlines()[-1].removeprefix('- ')
+            extension = source.rsplit('.', 1)[-1]
+            if isinstance(last, HumanMessage):
+                offset = 34 if extension == 'docx' else 234
+                yield SkillChat.call('read_file', file_path=f'/builtin-skills/{extension}/SKILL.md', offset=offset, limit=36)
+            elif last.name == 'read_file':
+                instruction = 'render it and look at it' if extension == 'docx' else 'inspect every one'
+                assert instruction in last.text
+                yield SkillChat.call('inspect_document_layout', file_path=source, pages=[1, 2])
+            else:
+                assert last.name == 'inspect_document_layout' and last.status == 'success', last
+                yield ChatGenerationChunk(message=AIMessageChunk(content=last.text))
+            return
+        if isinstance(last, HumanMessage):
+            yield SkillChat.call('read_file', file_path='/builtin-skills/pdf/SKILL.md', limit=24)
+        elif last.name == 'read_file':
+            yield SkillChat.call('write_visual_sample', color='red')
+        elif last.name == 'write_visual_sample' and not any(
+            message.name == 'inspect_document_layout' for message in messages
+        ):
+            yield SkillChat.call('inspect_document_layout', file_path='/visual.pdf', pages=[1])
+        elif last.name == 'inspect_document_layout':
+            if json.loads(last.text).get('checked_pages') != [1]:
+                yield ChatGenerationChunk(message=AIMessageChunk(content=f'质检失败：{last.text}'))
+                return
+            yield SkillChat.call('write_visual_sample', color='blue')
+        elif last.name == 'write_visual_sample':
+            yield SkillChat.call('export_document_screenshot', file_path='/visual.pdf', destination_path='/visual.png')
+        else:
+            assert last.name == 'export_document_screenshot' and last.status == 'success', last
+            yield ChatGenerationChunk(message=AIMessageChunk(content='已修订文档并单独导出截图。'))
 
 
 class DocumentChat(TestChatModel):

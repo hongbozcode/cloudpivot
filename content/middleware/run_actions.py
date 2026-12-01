@@ -12,19 +12,20 @@ from core.agent_setting import SKILL_DIR_PATH
 
 if TYPE_CHECKING:
     from content.middleware.remote_tools import RunRemoteTools
+    from content.run_artifacts import FileIdentity
 
 T = TypeVar('T')
 
 # Unknown tools may write to the workspace. Only these known tools skip capture.
 READ_ONLY_TOOLS = {
-    'get_current_time', 'get_file_content', 'read_document', 'read_file', 'ls', 'glob', 'grep',
+    'get_current_time', 'get_file_content', 'read_document', 'inspect_document_layout', 'read_file', 'ls', 'glob', 'grep',
     'read_image', 'tavily_search', 'tavily_extract', 'write_todos', 'run_command',
 }
 DESTINATION_ARGS = {
     'write_file': 'file_path', 'edit_file': 'file_path',
-    'copy_skill_asset': 'destination_path', 'create_document': 'file_path',
+    'copy_skill_asset': 'destination_path', 'create_document': 'file_path', 'export_document_screenshot': 'destination_path',
 }
-CANCELLABLE_TOOLS = {'execute_document'}
+CANCELLABLE_TOOLS = {'execute_document', 'inspect_document_layout', 'export_document_screenshot'}
 
 
 class RunActions:
@@ -34,6 +35,7 @@ class RunActions:
         self.accepting = True
         self.progress: RunProgress | None = None
         self.capture_artifacts: Callable[[], Awaitable[None]] | None = None
+        self.screenshots: set[tuple[Path, FileIdentity]] = set()
         self.remote_tools: RunRemoteTools | None = None
         self.personal_skills: Path | None = None
         self.pending: set[asyncio.Future] = set()

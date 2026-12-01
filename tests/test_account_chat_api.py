@@ -62,9 +62,20 @@ class AccountChatIntegrationTest(unittest.TestCase):
             (root / 'slow-report.txt').write_text('慢速报告', encoding='utf-8')
             return '报告完成'
 
+        @tool
+        def write_visual_sample(color: str) -> str:
+            """Write one version of the PDF used for visual acceptance."""
+            from PIL import Image
+
+            root = get_workspace_root()
+            root.mkdir(parents=True, exist_ok=True)
+            with Image.new('RGB', (320, 240), color) as image:
+                image.save(root / 'visual.pdf')
+            return 'visual.pdf'
+
         class TestAgent(AllAgent):
             def _get_tools(self):
-                return [*super()._get_tools(), write_slow_report]
+                return [*super()._get_tools(), write_slow_report, write_visual_sample]
 
         database_url = os.environ['CLOUDPIVOT_TEST_DATABASE_URL']
         schema_name = f'cloudpivot_test_{uuid4().hex}'
@@ -462,6 +473,95 @@ class AccountChatIntegrationTest(unittest.TestCase):
         })
         self.assertEqual(422, invalid.status_code)
 
+    def test_visual_review_export_and_download_are_scoped_to_the_immutable_document_version(self):
+        from contextlib import closing
+        from io import BytesIO
+
+        from PIL import Image
+        from pypdfium2 import PdfDocument
+
+        from support_chat import DocumentLayoutVision, DocumentVisualChat
+
+        self.chat_model = DocumentVisualChat
+        self.enterContext(patch('content.tools.document_visual_tools.get_vlm',
+                                return_value=DocumentLayoutVision(disable_streaming=True)))
+        self.login('operator', 'operator-test-pass')
+        for name in ('visual-owner', 'visual-other'):
+            self.assertEqual(201, self.register(name, self.create_invite()).status_code)
+        self.login('visual-owner')
+        session = f"/api/sessions/{self.client.post('/api/sessions').json()['id']}"
+        run = self.client.post(f'{session}/runs', json={'text': '检查版面、修订文档并导出 PNG 截图'}).json()['id']
+        run_url = f'/api/runs/{run}'
+        events = self.client.get(f'{run_url}/events').text
+        final_event = json.loads([line[6:] for line in events.splitlines() if line.startswith('data: ')][-1])
+        self.assertEqual(('done', 'completed'), (final_event['type'], final_event['status']), events)
+        artifacts = self.client.get(f'{session}/runs').json()[0]['artifacts']
+        self.assertEqual(3, len(artifacts), events)
+        first, revised, screenshot = artifacts
+        self.assertEqual(['visual.pdf', 'visual.pdf', 'visual.png'], [item['name'] for item in (first, revised, screenshot)])
+        self.assertEqual('screenshot', screenshot['role'])
+
+        routes = []
+        for item, color in ((first, 0), (revised, 2)):
+            artifact_id = item['artifact_id']
+            workspace = f'{session}/files/{artifact_id}'
+            artifact = f'{run_url}/artifacts/{artifact_id}'
+            preview = self.client.get(f'{workspace}/preview')
+            self.assertEqual(200, preview.status_code, preview.text[:200])
+            self.assertEqual(preview.content, self.client.get(f'{artifact}/preview').content)
+            with Image.open(BytesIO(preview.content)) as image:
+                self.assertGreater(image.getpixel((20, 20))[color], 200)
+                self.assertLess(image.getpixel((20, 20))[2 - color], 50)
+            self.assertEqual('0' if color == 0 else None, preview.headers.get('X-CloudPivot-Quality-Pages'))
+            download = self.client.get(f'{workspace}/download').content
+            self.assertEqual(download, self.client.get(artifact).content)
+            with PdfDocument(download) as document:
+                with closing(document[0]) as page, closing(page.render(scale=1)) as bitmap, bitmap.to_pil() as image:
+                    self.assertGreater(image.getpixel((20, 20))[color], 200)
+                    self.assertLess(image.getpixel((20, 20))[2 - color], 50)
+            routes.extend((f'{workspace}/preview', f'{workspace}/preview?download=true', f'{artifact}/preview'))
+
+        screenshot_path = f"{session}/files/{screenshot['artifact_id']}/download"
+        self.assertEqual(preview.content, self.client.get(screenshot_path).content)
+        self.login('visual-other')
+        for route in [*routes, screenshot_path]:
+            self.assertEqual(404, self.client.get(route).status_code, route)
+
+    @unittest.skipUnless(os.getenv('CLOUDPIVOT_TEST_DOCUMENT_IMAGE'), '需要 Linux 文档镜像')
+    def test_word_and_powerpoint_skill_reviews_attach_the_two_rendered_pages(self):
+        from pathlib import Path
+
+        from support_chat import DocumentLayoutVision, DocumentVisualChat
+        from test_visual_file_api import office_samples
+        from core import agent_setting as config
+
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.chat_model = DocumentVisualChat
+        self.enterContext(patch.object(config, 'DOCUMENT_IMAGE', os.environ['CLOUDPIVOT_TEST_DOCUMENT_IMAGE']))
+        self.login('operator', 'operator-test-pass')
+        for kind, path in office_samples(directory).items():
+            if kind not in ('pptx', 'docx'):
+                continue
+            with self.subTest(kind=kind):
+                vision = DocumentLayoutVision(disable_streaming=True, only_first_page=kind == 'docx',
+                                              malformed_first_response=kind == 'docx')
+                session = f"/api/sessions/{self.client.post('/api/sessions').json()['id']}"
+                files = f'{session}/files'
+                source = self.client.post(files, params={'name': path.name}, content=path.read_bytes()).json()
+                with patch('content.tools.document_visual_tools.get_vlm', return_value=vision):
+                    run = self.client.post(f'{session}/runs', json={
+                        'text': '检查 Office 版面', 'attachment_ids': [source['id']],
+                    }).json()['id']
+                    events = self.client.get(f'/api/runs/{run}/events').text
+                expected = [1] if vision.only_first_page else [1, 2]
+                messages = self.client.get(f'{session}/messages').json()
+                self.assertEqual(expected, json.loads(messages[-1]['text'])['checked_pages'], events)
+                self.assertEqual([source], self.client.get(files).json())
+                for page in (0, 1):
+                    preview = self.client.get(f"{files}/{source['id']}/preview", params={'page': page})
+                    self.assertEqual('0' if vision.only_first_page else '0,1',
+                                     preview.headers.get('X-CloudPivot-Quality-Pages'))
+
     def test_creates_and_downloads_word_from_conversation_without_attachments(self):
         from io import BytesIO
 
@@ -681,6 +781,8 @@ class AccountChatIntegrationTest(unittest.TestCase):
         from pptx import Presentation
         from pypandoc import convert_text
 
+        from core import agent_setting as config
+
         self.login('operator', 'operator-test-pass')
         session = self.client.post('/api/sessions').json()['id']
 
@@ -732,10 +834,11 @@ class AccountChatIntegrationTest(unittest.TestCase):
         convert_text('# 报告', 'docx', format='md', outputfile=str(word))
         presentation = BytesIO()
         Presentation().save(presentation)
-        for name, body in [('报告.docx', word.read_bytes()), ('汇报.pptx', presentation.getvalue())]:
-            url = upload(name, body)
-            self.assertEqual(415, self.client.get(f'{url}/preview').status_code)
-            self.assertEqual(body, self.client.get(f'{url}/download').content)
+        with patch.object(config, 'DOCUMENT_IMAGE', ''):
+            for name, body in [('报告.docx', word.read_bytes()), ('汇报.pptx', presentation.getvalue())]:
+                url = upload(name, body)
+                self.assertEqual(503, self.client.get(f'{url}/preview').status_code)
+                self.assertEqual(body, self.client.get(f'{url}/download').content)
 
         broken = upload('损坏.xlsx', b'broken spreadsheet')
         self.assertEqual(422, self.client.get(f'{broken}/preview').status_code)

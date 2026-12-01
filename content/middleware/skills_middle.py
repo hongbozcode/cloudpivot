@@ -19,7 +19,10 @@ def _configure_document_skills(loaded: SkillsStateUpdate | None) -> SkillsStateU
     for skill in loaded.get('skills_metadata') or []:
         if description := DOCUMENT_SKILL_DESCRIPTIONS.get(skill['path']):
             skill['description'] = description
-            skill['metadata'] = {**skill['metadata'], 'include_tools': 'read_document create_document execute_document'}
+            tools = 'read_document create_document execute_document export_document_screenshot'
+            if skill['path'] != '/builtin-skills/xlsx/SKILL.md':
+                tools += ' inspect_document_layout'
+            skill['metadata'] = {**skill['metadata'], 'include_tools': tools}
     return loaded
 
 

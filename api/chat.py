@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -33,6 +34,7 @@ class Session(BaseModel):
 class Artifact(BaseModel):
     artifact_id: UUID
     name: str
+    role: Literal['screenshot'] | None = None
 
 
 class Run(BaseModel):
@@ -197,19 +199,27 @@ async def retry_run(run_id: UUID, account: CurrentAccount, app: Runtime) -> dict
     return await _start_run(run['session_id'], account, app, '', retry_of=run_id)
 
 
-@router.get('/runs/{run_id}/artifacts/{artifact_id}', response_class=FileResponse)
-async def download_artifact(run_id: UUID, artifact_id: UUID, account: CurrentAccount, app: Runtime) -> FileResponse:
-    await _owned_run(app, account, run_id)
+async def resolve_artifact(run_id: UUID, artifact_id: UUID, account: CurrentAccount, app: Runtime) -> tuple[Path, str, UUID]:
+    run = await _owned_run(app, account, run_id)
     name = await app.chat.artifact_name(run_id, artifact_id)
     try:
         path = artifact_path(run_id, artifact_id)
         if name and path.is_file():
-            return FileResponse(path, filename=name, media_type='application/octet-stream', headers={
-                'X-Content-Type-Options': 'nosniff',
-            })
+            return path, name, run['session_id']
     except (OSError, ValueError):
         pass
     raise HTTPException(404, '产物不存在或无权访问。')
+
+
+ResolvedArtifact = Annotated[tuple[Path, str, UUID], Depends(resolve_artifact)]
+
+
+@router.get('/runs/{run_id}/artifacts/{artifact_id}', response_class=FileResponse)
+async def download_artifact(artifact: ResolvedArtifact) -> FileResponse:
+    path, name, _ = artifact
+    return FileResponse(path, filename=name, media_type='application/octet-stream', headers={
+        'X-Content-Type-Options': 'nosniff',
+    })
 
 
 @router.get('/runs/{run_id}/events', response_class=StreamingResponse)

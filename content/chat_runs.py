@@ -129,7 +129,7 @@ class ChatRuns:
                     actions.personal_skills = skill_root
                 agent = await self.select_agent(run_input.models)
                 context = await self.store.completed_context(session_id)
-                capture = RunArtifacts(run_id, session_id, publish)
+                capture = RunArtifacts(run_id, session_id, publish, actions.screenshots)
                 await capture.start()
                 artifacts = capture
                 actions.progress = RunProgress(publish)

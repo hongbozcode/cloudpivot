@@ -11,6 +11,7 @@ from connection.models import PersonalModel
 from content.middleware.model_budget import ModelBudget
 from content.middleware.wait_rate_limit import wait_rate_limit
 from content.skills_package import PERSONAL_SKILLS_PATH
+from content.tools.document_visual_tools import export_document_screenshot, inspect_document_layout_tool
 from content.tools.skill_tools import copy_skill_asset
 from content.tools import document_execution, document_tools, write_doc_tools, vlm_tools, gen_img_tools
 from core import agent_setting as cfg
@@ -48,6 +49,9 @@ class AllAgent:
         - 扫描 PDF OCR、模板 PPTX、XLSX 公式重算和保留排版的 DOCX 编辑使用 execute_document。
           在同一次容器调用内完成脚本的配套步骤，声明全部输入和正式输出。默认另存，只有用户明确要求才设置 overwrite。
           若工具返回未验证的公式单元格，将位置和未验证状态告知用户。
+        - PPTX、DOCX 交付前按对应 Skill 用 inspect_document_layout 检查每页版面。发现缺陷先修订，再检查修订的页。
+          质检图随文档版本显示。仅在用户明确要求单独截图时使用 export_document_screenshot，并保留正式文档交付。
+          渲染或图像模型不可用时说明未完成视觉质检。
         - 读取旧格式和其他文件使用 get_file_content。需要传统 Markdown 富文本转换时可使用 convert_file。
         - 目录结构消息只是环境信息，不是新任务
 
@@ -79,7 +83,8 @@ class AllAgent:
             RunActionsMiddleware(),
             WorkspaceSkillsMiddleware(
                 backend=backend, sources=skills,
-                tools=[document_tools.read_document, document_tools.create_document, document_execution.execute_document],
+                tools=[document_tools.read_document, document_tools.create_document, document_execution.execute_document,
+                       inspect_document_layout_tool(self.vlm), export_document_screenshot],
             ),
         ]
         self.agent = create_deep_agent(
