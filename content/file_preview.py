@@ -27,7 +27,7 @@ IMAGE_TYPES = {
 TEXT_FORMATS = {'.txt', '.log', '.json', '.yaml', '.yml', '.xml', '.tsv'}
 MARKDOWN_FORMATS = {'.md', '.markdown'}
 WORKBOOK_FORMATS = {'.xlsx', '.xlsm', '.xltx', '.xltm', '.xls'}
-_pdf_lock = Lock()
+pdf_lock = Lock()
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ class PdfPreview:
 
 def _pdf_preview(path: Path, index: int) -> PdfPreview:
     # PDFium only allows one caller at a time, including across separate documents.
-    with _pdf_lock, PdfDocument(path) as document:
+    with pdf_lock, PdfDocument(path) as document:
         count = len(document)
         if index >= count:
             raise ValueError('PDF 页码超出范围。')

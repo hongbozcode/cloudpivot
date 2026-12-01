@@ -24,13 +24,11 @@ class MinioMiddle(AgentMiddleware):
     def before_agent(self, state, runtime):
         return {'start_time': time.time()}
 
-    def _publish_archive(self, start_time, *, exclude_session_skills=False):
+    def _publish_archive(self, start_time):
         root = get_workspace_root()
         if not root.is_dir():
             return None
         excluded_paths = (config.USER_UPLOAD_DIR, config.CONVERSATION_HISTORY_PATH)
-        if exclude_session_skills:
-            excluded_paths += (config.SKILL_DIR_PATH,)
         latest_time = os_utils.get_latest_modification_time(root, exclude=excluded_paths)
         if latest_time is None or latest_time <= start_time:
             return None
@@ -39,19 +37,17 @@ class MinioMiddle(AgentMiddleware):
         bucket_name = (config.settings.minio_bucket_name or '').strip()
         with TemporaryDirectory(prefix='cloudpivot-export-') as temp_dir:
             archive = Path(temp_dir) / object_name
-            zip_path = zip_utils.zip_folder(root, output_path=str(archive), exclude=excluded_paths)
+            zip_path = zip_utils.zip_folder(str(root), output_path=str(archive), exclude=excluded_paths)
             minio_client.create_bucket(bucket_name)
             return minio_client.upload_file_and_download_url(
                 bucket_name, f'{WORKSPACE_NAMESPACE}/{root.name}/{object_name}', zip_path
             )
 
     async def aafter_agent(self, state, runtime):
-        actions = current_actions.get()
-
-        def publish():
-            return asyncio.to_thread(self._publish_archive, state['start_time'], exclude_session_skills=actions is not None)
-
-        download_url = await (actions.execute(publish) if actions else publish())
+        if current_actions.get() is not None:
+            # FastAPI publishes account-owned artifacts and reconciles them at settlement.
+            return None
+        download_url = await asyncio.to_thread(self._publish_archive, state['start_time'])
         if download_url:
             return {'messages': [AIMessage(content=f'[点击下载](<{download_url}>)')]}
         return None

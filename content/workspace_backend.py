@@ -92,9 +92,35 @@ class ReadOnlySkillsBackend(FilesystemBackend):
         return [FileUploadResponse(path=path, error='permission_denied') for path, _ in files]
 
 
+class WorkspaceBackend(CompositeBackend):
+    """Search the session by default. Mounted skills can be searched by their path."""
+
+    def glob(self, pattern: str, path: str | None = None) -> GlobResult:
+        if path in (None, '/') and not pattern.startswith('/'):
+            return self.default.glob(pattern, path)
+        return super().glob(pattern, path)
+
+    async def aglob(self, pattern: str, path: str | None = None) -> GlobResult:
+        if path in (None, '/') and not pattern.startswith('/'):
+            return await self.default.aglob(pattern, path)
+        return await super().aglob(pattern, path)
+
+    def grep(self, pattern: str, path: str | None = None, glob: str | None = None, *,
+             max_count: int | None = None) -> GrepResult:
+        if path in (None, '/'):
+            return self.default.grep(pattern, path, glob, max_count=max_count)
+        return super().grep(pattern, path, glob, max_count=max_count)
+
+    async def agrep(self, pattern: str, path: str | None = None, glob: str | None = None, *,
+                    max_count: int | None = None) -> GrepResult:
+        if path in (None, '/'):
+            return await self.default.agrep(pattern, path, glob, max_count=max_count)
+        return await super().agrep(pattern, path, glob, max_count=max_count)
+
+
 def create_workspace_backend() -> CompositeBackend:
     builtin = ReadOnlySkillsBackend(root_dir=Path(__file__).parent / 'skills', virtual_mode=True)
-    return CompositeBackend(default=SessionFilesystemBackend(), routes={
+    return WorkspaceBackend(default=SessionFilesystemBackend(), routes={
         '/builtin-skills/': builtin, PERSONAL_SKILLS_PATH: PersonalSkillsBackend(),
     })
 

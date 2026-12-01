@@ -42,6 +42,16 @@ uv run --locked python main.py
 设置 `CLOUDPIVOT_TEST_DATABASE_URL` 启用真实 PostgreSQL 集成测试，连接账号须能创建临时 schema。
 可设置 `CLOUDPIVOT_TEST_REDIS_URL` 以同时测试 Redis DB 1，使用以 `/1` 结尾的 Redis URL。
 
+## 会话文档
+
+在会话中可以按 PDF 页、PPTX 幻灯片、DOCX 段落或表格、XLSX 工作表及行列范围读取附件。
+也可以直接请 Agent 根据当前对话创建这四种格式的基础文档，在会话文件中下载产物。
+这些操作使用会话的模型配置，在 Windows 和 Linux 上均可直接运行。
+旧版 `.xls` 仍可使用已有文件读取入口。
+
+内置文档 Skill 随仓库部署，版本与许可证见 [Anthropic Skill 来源](content/skills/ANTHROPIC_SOURCE.md)。
+共有运行开销的复测方法见[会话运行性能基线](docs/performance/chat-run-baseline.md)。
+
 ## 会话工作区
 
 在 LangGraph Studio 或 Agent Chat UI 中创建会话后发送消息。直接调用图时，请传入

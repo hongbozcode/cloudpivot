@@ -6,15 +6,15 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
+from core import agent_setting as config
 from utils.doc_utils.os_utils import is_link, iter_files, resolve_within
 
 logger = logging.getLogger(__name__)
 ARTIFACT_NAMESPACE = 'run-artifacts-v1'
+EXCLUDED_DIRECTORIES = (config.CONVERSATION_HISTORY_PATH, config.SKILL_DIR_PATH)
 
 
 def artifact_path(run_id: UUID, artifact_id: UUID) -> Path:
-    from core import agent_setting as config
-
     base = Path(config.ROOT_PATH_AGENT).resolve()
     directory = base / ARTIFACT_NAMESPACE
     path = directory / str(run_id) / str(artifact_id)
@@ -23,13 +23,19 @@ def artifact_path(run_id: UUID, artifact_id: UUID) -> Path:
     return path
 
 
-def _workspace_files(root: Path) -> dict[Path, tuple[int, int, int]]:
-    from core import agent_setting as config
+def is_artifact_path(relative: Path) -> bool:
+    return (
+        bool(relative.parts)
+        and relative.parts[0].casefold() not in EXCLUDED_DIRECTORIES
+        and not any(part.startswith('.') for part in relative.parts)
+    )
 
+
+def _workspace_files(root: Path) -> dict[Path, tuple[int, int, int]]:
     files = {}
-    for path in iter_files(root, exclude=(config.CONVERSATION_HISTORY_PATH, config.SKILL_DIR_PATH)):
+    for path in iter_files(root, exclude=EXCLUDED_DIRECTORIES):
         relative = path.relative_to(root)
-        if any(part.startswith('.') for part in relative.parts):
+        if not is_artifact_path(relative):
             continue
         try:
             info = resolve_within(path, root).stat()

@@ -93,7 +93,7 @@ class AccountChatIntegrationTest(unittest.TestCase):
         self.chat_model = TestChatModel
         self.app = create_app(settings=settings, agent_factory=lambda saver: TestAgent(
             model=self.chat_model(), checkpointer=saver,
-        ).agent, progress_model_factory=TestChatModel)
+        ).agent)
         self.clients = self.enterContext(ExitStack())
         self.client = self.clients.enter_context(TestClient(self.app, backend_options={'loop_factory': event_loop}))
 
@@ -461,6 +461,168 @@ class AccountChatIntegrationTest(unittest.TestCase):
             'text': '读取文件', 'attachment_ids': [source['id']],
         })
         self.assertEqual(422, invalid.status_code)
+
+    def test_creates_and_downloads_word_from_conversation_without_attachments(self):
+        from io import BytesIO
+
+        from docx import Document
+        from support_chat import DocumentChat
+
+        self.chat_model = DocumentChat
+        self.login('operator', 'operator-test-pass')
+        session = self.client.post('/api/sessions').json()['id']
+        self.run_skill_task('项目说明：灰度发布覆盖华东区。', session)
+        events = self.run_skill_task('请将刚才的项目说明生成 Word', session)
+        self.assertIn('"status": "completed"', events)
+        files = f'/api/sessions/{session}/files'
+        [artifact] = self.client.get(files).json()
+        self.assertEqual(('项目说明.docx', 'artifact'), (artifact['name'], artifact['kind']))
+        downloaded = self.client.get(f"{files}/{artifact['id']}/download")
+        self.assertEqual(200, downloaded.status_code)
+        self.assertEqual(
+            ['项目说明', '灰度发布覆盖华东区。'],
+            [paragraph.text for paragraph in Document(BytesIO(downloaded.content)).paragraphs],
+        )
+
+    def document_run(self, session, text, attachment_ids=None):
+        run = self.client.post(f'/api/sessions/{session}/runs', json={
+            'text': text, 'attachment_ids': attachment_ids or [],
+        })
+        self.assertEqual(202, run.status_code, run.text)
+        stream = self.client.get(f"/api/runs/{run.json()['id']}/events")
+        self.assertEqual(200, stream.status_code)
+        events = [json.loads(line[6:]) for line in stream.text.splitlines() if line.startswith('data: ')]
+        self.assertEqual('completed', events[-1]['status'], events)
+        return ''.join(event['text'] for event in events if event['type'] == 'text_delta')
+
+    def test_creates_downloadable_pdf_and_workbook_and_turns_a_workbook_range_into_slides(self):
+        from contextlib import closing
+        from datetime import datetime
+        from io import BytesIO
+
+        from openpyxl import load_workbook
+        from pptx import Presentation
+        from pypdfium2 import PdfDocument
+        from core import agent_setting as config
+        from support_chat import DocumentChat
+
+        self.enterContext(patch.object(config, 'USE_EXCEL', True))
+        self.enterContext(patch('content.mcps.excel_mcp.get_tools', side_effect=FileNotFoundError))
+        self.chat_model = DocumentChat
+        self.login('operator', 'operator-test-pass')
+        session = self.client.post('/api/sessions').json()['id']
+        self.document_run(session, '生成基础 PDF 和 XLSX')
+        files = f'/api/sessions/{session}/files'
+        artifacts = {item['name']: item for item in self.client.get(files).json()}
+        self.assertEqual({'区域报告.pdf', '区域数据.xlsx'}, set(artifacts))
+
+        def download(name):
+            response = self.client.get(f"{files}/{artifacts[name]['id']}/download")
+            self.assertEqual(200, response.status_code)
+            return response.content
+
+        def attach(name, data):
+            response = self.client.post(files, params={'name': name}, content=data)
+            self.assertEqual(201, response.status_code, response.text)
+            return response.json()['id']
+
+        with PdfDocument(download('区域报告.pdf')) as report:
+            with closing(report[0]) as page, closing(page.get_textpage()) as text:
+                self.assertIn('华东区收入：128000', text.get_text_bounded())
+        workbook_bytes = download('区域数据.xlsx')
+        with_dates = BytesIO()
+        with closing(load_workbook(BytesIO(workbook_bytes))) as workbook:
+            self.assertEqual(['摘要', '销售'], workbook.sheetnames)
+            self.assertEqual(128000, workbook['销售']['B2'].value)
+            page = workbook['摘要']
+            page['B2'] = datetime(2026, 12, 1, 9, 30)
+            for index in range(3, 29):
+                page.cell(index, 2, index)
+            workbook.save(with_dates)
+
+        paged_source = attach('日期.xlsx', with_dates.getvalue())
+        batch = json.loads(self.document_run(session, '检查指定文档范围 xlsx 2 28', [paged_source]))
+        self.assertEqual({'index': 2, 'values': [None, '2026-12-01T09:30:00']}, batch['items'][0])
+        self.assertEqual((25, 27), (len(batch['items']), batch['next_start']))
+        tail = json.loads(self.document_run(session, f"检查指定文档范围 xlsx {batch['next_start']} 28", [paged_source]))
+        self.assertEqual([27, 28], [row['index'] for row in tail['items']])
+        self.assertIsNone(tail['next_start'])
+
+        self.document_run(session, '把附件中的销售额做成 PPTX', [attach('销售源.xlsx', workbook_bytes)])
+        artifacts.update({item['name']: item for item in self.client.get(files).json() if item['kind'] == 'artifact'})
+        slides_bytes = download('销售汇报.pptx')
+        slides = Presentation(BytesIO(slides_bytes)).slides
+        self.assertEqual(2, len(slides))
+        self.assertIn('128000', slides[1].placeholders[1].text)
+        got = json.loads(self.document_run(session, '检查指定文档范围 pptx', [attach('演示源.pptx', slides_bytes)]))
+        self.assertEqual([{'index': 2, 'blocks': [{'text': '华东区销售额'}, {'text': '128000'}]}], got['items'])
+        self.assertIn('可交付文件路径', self.document_run(session, '尝试在隐藏目录生成 PDF'))
+        self.assertEqual(201, self.register('slides-other', self.create_invite()).status_code)
+        self.login('slides-other')
+        self.assertEqual(404, self.client.get(f"{files}/{artifacts['销售汇报.pptx']['id']}/download").status_code)
+
+    def test_reads_only_requested_pdf_pages_and_word_paragraphs_or_tables(self):
+        from io import BytesIO
+
+        from docx import Document
+        from reportlab.pdfgen.canvas import Canvas
+        from support_chat import DocumentChat
+
+        self.chat_model = DocumentChat
+        self.login('operator', 'operator-test-pass')
+        session = self.client.post('/api/sessions').json()['id']
+        files = f'/api/sessions/{session}/files'
+        pdf = BytesIO()
+        report = Canvas(pdf)
+        word = BytesIO()
+        document = Document()
+        for index in range(1, 4):
+            report.drawString(70, 700, f'Page {index}')
+            report.showPage()
+            document.add_paragraph(f'Paragraph {index}')
+            document.add_table(rows=1, cols=1).cell(0, 0).text = f'Table {index}'
+        report.save()
+        document.save(word)
+        sources = {}
+        for format_name, data in [('pdf', pdf), ('docx', word)]:
+            uploaded = self.client.post(files, params={'name': f'source.{format_name}'}, content=data.getvalue())
+            self.assertEqual(201, uploaded.status_code, uploaded.text)
+            sources[format_name] = uploaded.json()['id']
+        for format_name, section, expected in [
+            ('pdf', '', {'text': 'Page 2'}),
+            ('docx', 'paragraphs', {'text': 'Paragraph 2'}),
+            ('docx', 'tables', {'rows': [['Table 2']]}),
+        ]:
+            with self.subTest(format=format_name, section=section):
+                result = self.document_run(session, f'检查指定文档范围 {format_name} {section}', [sources[format_name]])
+                self.assertEqual({'count': 3, 'items': [{'index': 2, **expected}], 'next_start': None}, json.loads(result))
+        self.assertEqual({'source'}, {item['kind'] for item in self.client.get(files).json()})
+        self.assertEqual(201, self.register('document-other', self.create_invite()).status_code)
+        self.login('document-other')
+        self.assertEqual(404, self.client.get(f"{files}/{sources['docx']}/download").status_code)
+        other = self.client.post('/api/sessions').json()['id']
+        self.assertEqual(422, self.client.post(f'/api/sessions/{other}/runs', json={
+            'text': '读取他人的附件', 'attachment_ids': [sources['docx']],
+        }).status_code)
+
+    def test_reads_legacy_xls_with_the_existing_file_tool(self):
+        from struct import pack
+
+        from support_chat import DocumentChat
+
+        def record(code, data):
+            return pack('<HH', code, len(data)) + data
+
+        def label(row, text):
+            return record(4, pack('<HH3xB', row, 0, len(text)) + text)
+
+        workbook = record(9, pack('<HH', 0, 16)) + label(0, b'Region') + label(1, b'Legacy East') + record(10, b'')
+        self.chat_model = DocumentChat
+        self.login('operator', 'operator-test-pass')
+        session = self.client.post('/api/sessions').json()['id']
+        uploaded = self.client.post(f'/api/sessions/{session}/files', params={'name': 'legacy.xls'}, content=workbook)
+        self.assertEqual(201, uploaded.status_code, uploaded.text)
+        self.assertIn('Legacy East', self.document_run(session, '读取旧工作簿', [uploaded.json()['id']]))
 
     def test_preview_formats_and_download_fallback(self):
         from base64 import b64decode

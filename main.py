@@ -11,21 +11,20 @@ from sqlalchemy.exc import OperationalError as DatabaseOperationalError
 from sqlalchemy.exc import TimeoutError as DatabaseTimeout
 
 from api import accounts, chat, files, mcp, models, platform, skills, workspace_imports
-from api.bootstrap import AgentFactory, ProgressModelFactory, build_agent, open_runtime
+from api.bootstrap import AgentFactory, build_agent, open_runtime
 from core.agent_setting import configure_langsmith
 from core.web_settings import WebSettings
 
 
 def create_app(
     *, settings: WebSettings | None = None, agent_factory: AgentFactory = build_agent,
-    progress_model_factory: ProgressModelFactory | None = None,
 ) -> FastAPI:
     settings = settings if settings is not None else WebSettings()
     configure_langsmith()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with open_runtime(settings, agent_factory, progress_model_factory) as runtime:
+        async with open_runtime(settings, agent_factory) as runtime:
             app.state.runtime = runtime
             yield
 

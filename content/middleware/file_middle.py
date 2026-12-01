@@ -6,6 +6,7 @@ from langchain.agents.middleware import AgentMiddleware, AgentState
 from langchain_core.messages import HumanMessage, RemoveMessage, ToolMessage
 
 from connection.llm import WORKSPACE_CONTEXT
+from content.middleware.run_actions import current_actions
 from content.workspace import get_workspace_root
 from core import agent_setting as config
 from utils.doc_utils import base64_utils, os_utils
@@ -76,9 +77,17 @@ class FileMiddle(AgentMiddleware):
         return updates
 
     def before_model(self, state, runtime):
-        root = get_workspace_root()
-        directory = os_utils.list_directory(root, exclude=self.EXCLUDED_DIRS) if root.is_dir() else ''
-        directory_context = '当前目录结构：\n' + (directory or '（空）')
+        actions = current_actions.get()
+        revision = actions.directory_revision if actions is not None else 0
+        cached = actions.directory_context if actions is not None else None
+        if cached is not None and cached[0] == revision:
+            directory_context = cached[1]
+        else:
+            root = get_workspace_root()
+            directory = os_utils.list_directory(root, exclude=self.EXCLUDED_DIRS) if root.is_dir() else ''
+            directory_context = '当前目录结构：\n' + (directory or '（空）')
+            if actions is not None:
+                actions.directory_context = (revision, directory_context)
         if state.get('directory_context') != directory_context:
             return {'directory_context': directory_context}
         return None

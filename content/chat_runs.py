@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import cast
 from uuid import UUID
 
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
@@ -32,7 +32,7 @@ class DeepChatAgent:
     async def stream_answer(
         self, run_id: UUID, session_id: UUID, text: str,
         context: CompletedContext,
-    ) -> AsyncIterator[str]:
+    ) -> AsyncGenerator[str, None]:
         state = {}
         if context.last_completed:
             snapshot = await self.graph.aget_state({'configurable': {'thread_id': str(context.last_completed)}})
@@ -47,11 +47,13 @@ class DeepChatAgent:
                 for message in context.messages
             ]
         state['messages'] = [*state['messages'], HumanMessage(content=text)]
-        async with aclosing(self.graph.astream(
+        stream = self.graph.astream(
             state,
             config={'configurable': {'thread_id': str(run_id), 'workspace_id': str(session_id)}},
             stream_mode='messages', version='v2', durability='sync',
-        )) as stream:
+        )
+        # LangGraph's astream is an async generator, exposed as AsyncIterator in its overloads.
+        async with aclosing(cast(AsyncGenerator, stream)) as stream:
             async for part in stream:
                 if part['type'] != 'messages':
                     continue
@@ -66,7 +68,7 @@ class DeepChatAgent:
 class ChatRuns:
     def __init__(
         self, store: ChatStore,
-        select_agent: Callable[[RunModels], Awaitable[tuple[DeepChatAgent, BaseChatModel | None]]],
+        select_agent: Callable[[RunModels], Awaitable[DeepChatAgent]],
     ):
         self.store = store
         self.select_agent = select_agent
@@ -125,12 +127,13 @@ class ChatRuns:
                     skill_root = Path(skill_directory.name)
                     await actions.execute(lambda: asyncio.to_thread(materialize_skills, skill_root, run_input.personal_skills))
                     actions.personal_skills = skill_root
-                agent, progress_model = await self.select_agent(run_input.models)
+                agent = await self.select_agent(run_input.models)
                 context = await self.store.completed_context(session_id)
                 capture = RunArtifacts(run_id, session_id, publish)
                 await capture.start()
                 artifacts = capture
-                actions.progress = RunProgress(progress_model, run_input.text, publish, artifacts.capture)
+                actions.progress = RunProgress(publish)
+                actions.capture_artifacts = artifacts.capture
                 has_answer = False
                 async with aclosing(agent.stream_answer(run_id, session_id, run_input.text, context)) as stream:
                     async for delta in stream:

@@ -139,7 +139,8 @@ class SkillChat(TestChatModel):
         path = ('/personal-skills/' if reused else '/skills/') + 'monthly-report/SKILL.md'
         if isinstance(last, HumanMessage) and not reused:
             if updated:
-                return self.call('edit_file', file_path=path, old_string='Monthly workflow: draft', new_string='Monthly workflow: revised')
+                return self.call('edit_file', file_path='/.' + path,
+                                 old_string='Monthly workflow: draft', new_string='Monthly workflow: revised')
             return self.call('write_file', file_path=path, content=(
                 '---\nname: monthly-report\ndescription: "Monthly workflow: draft"\n---\n# 月报整理\n按地区汇总收入。'
             ))
@@ -165,6 +166,108 @@ class TestPlatformVision(TestChatModel):
         if not image.startswith('data:image/png;base64,'):
             raise ValueError('Expected an uploaded PNG')
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=f'视觉模型 {self.model_id} 读取了 PNG'))])
+
+
+class DocumentChat(TestChatModel):
+    @staticmethod
+    def read(messages, format_name, **arguments):
+        path = f'/builtin-skills/{format_name}/SKILL.md'
+        assert path in messages[0].text
+        if isinstance(messages[-1], HumanMessage):
+            return SkillChat.call('read_file', file_path=path)
+        assert messages[-1].name == 'read_file' and messages[-1].status == 'success'
+        return SkillChat.call('read_document', **arguments)
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        prompt = next(message.text for message in reversed(messages) if isinstance(message, HumanMessage))
+        last = messages[-1]
+        if prompt == '请将刚才的项目说明生成 Word':
+            path = '/builtin-skills/docx/SKILL.md'
+            if isinstance(last, HumanMessage):
+                assert path in messages[0].text
+                yield SkillChat.call('read_file', file_path=path)
+                return
+            if last.name == 'read_file':
+                assert 'DOCX creation, editing, and analysis' in last.text
+                assert any(message.text == '项目说明：灰度发布覆盖华东区。' for message in messages)
+                yield SkillChat.call(
+                    'create_document', file_path='/项目说明.docx', title='项目说明', paragraphs=['灰度发布覆盖华东区。'],
+                )
+                return
+            assert '/项目说明.docx' in last.text
+        elif prompt == '生成基础 PDF 和 XLSX':
+            if isinstance(last, HumanMessage):
+                yield SkillChat.call('read_file', file_path='/builtin-skills/pdf/SKILL.md')
+                return
+            if last.name == 'read_file' and 'PDF Processing Guide' in last.text:
+                yield SkillChat.call(
+                    'create_document', file_path='/区域报告.pdf', title='区域报告', paragraphs=['华东区收入：128000'],
+                )
+                return
+            if last.name == 'create_document' and last.text == '/区域报告.pdf':
+                yield SkillChat.call('read_file', file_path='/builtin-skills/xlsx/SKILL.md')
+                return
+            if last.name == 'read_file' and 'XLSX creation, editing, and analysis' in last.text:
+                yield SkillChat.call('create_document', file_path='/区域数据.xlsx', worksheets=[
+                    {'name': '摘要', 'rows': [['摘要']]},
+                    {'name': '销售', 'rows': [['地区', '销售额'], ['华东', 128000], ['华南', 110000]]},
+                ])
+                return
+            assert last.text == '/区域数据.xlsx'
+        elif prompt.startswith('把附件中的销售额做成 PPTX'):
+            source = prompt.splitlines()[-1].removeprefix('- ')
+            paths = ['/builtin-skills/xlsx/SKILL.md', '/builtin-skills/pptx/SKILL.md']
+            assert all(path in messages[0].text for path in paths)
+            if isinstance(last, HumanMessage):
+                yield SkillChat.call('read_file', file_path=paths[0])
+                return
+            if last.name == 'read_file' and 'XLSX creation, editing, and analysis' in last.text:
+                yield SkillChat.call('read_file', file_path=paths[1])
+                return
+            if last.name == 'read_file':
+                assert 'PPTX' in last.text
+                yield SkillChat.call('read_document', file_path=source, sheet='销售',
+                                     start=2, end=2, start_column=2, end_column=2)
+                return
+            if last.name == 'read_document':
+                data = json.loads(last.text)
+                assert data['items'] == [{'index': 2, 'values': [128000]}], data
+                yield SkillChat.call('create_document', file_path='/销售汇报.pptx', slides=[
+                    {'title': '销售汇报'}, {'title': '华东区销售额', 'bullets': [str(data['items'][0]['values'][0])]},
+                ])
+                return
+            assert last.text == '/销售汇报.pptx'
+        elif prompt.startswith('检查指定文档范围'):
+            _, format_name, *options = prompt.splitlines()[0].split()
+            source = prompt.splitlines()[-1].removeprefix('- ')
+            if last.name != 'read_document':
+                selection = {'start': 2, 'end': 2}
+                if format_name == 'xlsx':
+                    selection = {'start': int(options[0]), 'end': int(options[1])}
+                elif options:
+                    selection['section'] = options[0]
+                yield self.read(messages, format_name, file_path=source, **selection)
+                return
+            yield ChatGenerationChunk(message=AIMessageChunk(content=last.text))
+            return
+        elif prompt == '尝试在隐藏目录生成 PDF':
+            if isinstance(last, HumanMessage):
+                yield SkillChat.call('read_file', file_path='/builtin-skills/pdf/SKILL.md', limit=24)
+                return
+            if last.name == 'read_file':
+                yield SkillChat.call('create_document', file_path='/.private/报告.pdf', title='报告')
+                return
+            assert last.status == 'error'
+            yield ChatGenerationChunk(message=AIMessageChunk(content=last.text))
+            return
+        elif prompt.startswith('读取旧工作簿'):
+            if isinstance(last, HumanMessage):
+                path = prompt.splitlines()[-1].removeprefix('- ')
+                yield SkillChat.call('get_file_content', reade_file_path=path)
+                return
+            yield ChatGenerationChunk(message=AIMessageChunk(content=last.text))
+            return
+        yield ChatGenerationChunk(message=AIMessageChunk(content='处理完成。'))
 
 
 class RemoteToolChat(TestChatModel):

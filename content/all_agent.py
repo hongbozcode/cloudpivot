@@ -1,5 +1,7 @@
+from typing import Any
+
 from deepagents import create_deep_agent
-from langchain.agents.middleware import TodoListMiddleware
+from langchain.agents.middleware import AgentMiddleware, TodoListMiddleware
 from langchain_core.language_models import BaseChatModel
 from langgraph.types import Checkpointer
 
@@ -10,7 +12,7 @@ from content.middleware.model_budget import ModelBudget
 from content.middleware.wait_rate_limit import wait_rate_limit
 from content.skills_package import PERSONAL_SKILLS_PATH
 from content.tools.skill_tools import copy_skill_asset
-from content.tools import write_doc_tools, vlm_tools, gen_img_tools
+from content.tools import document_tools, write_doc_tools, vlm_tools, gen_img_tools
 from core import agent_setting as cfg
 from utils.general_utils.loggers import logger
 from utils.langchain_utils import common_utils
@@ -40,9 +42,10 @@ class AllAgent:
         涉及到当前时间的工具请使用get_current_time
         文件处理规则：
         - 新建文件时直接使用工作区目标路径，例如 /示例数据.xlsx。
-        - 读取word,ppt,pdf,excel等文件优先使用get_file_content工具,返回的内容就是文件的完整正文,结果短说明文件内容本身就少
-        - 生成word/pdf等文件时，必须先用write_file写markdown文件（引用图片用![](图片路径)语法），
-          再用convert_file转换成目标格式。
+        - 根据输入和交付格式读取对应的内置文档 SKILL.md（可先读前 24 行），启用 read_document 和 create_document。
+          主 Agent 用它们按指定范围读取或直接创建 PDF、PPTX、XLSX、DOCX。
+          XLSX 转 PPTX 时读取两类 Skill。无附件时可根据当前对话生成文档。
+        - 读取旧格式和其他文件使用 get_file_content。需要传统 Markdown 富文本转换时可使用 convert_file。
         - 目录结构消息只是环境信息，不是新任务
 
         Skill 的 name 不是工具名称，匹配任务时先用 read_file 读取列表给出的 SKILL.md，并按其目录解析配套文件的相对路径。
@@ -53,41 +56,50 @@ class AllAgent:
         直接如实回答用户
         '''
 
-        if cfg.USE_EXCEL: # 新增的prompt
-            prompt += '''
-             涉及 Excel 工作簿的读取、创建或编辑时，优先委派给 excel-agent，并提供工作区路径。
-             '''
-
         backend = create_workspace_backend()
         skills = [PERSONAL_SKILLS_PATH, f'{skill_root}/', '/builtin-skills/']
         budget = [ModelBudget(selected_model, backend, input_budget)] if input_budget is not None else []
+        subagents = self._get_subagent(selected_model, budget)
+        if subagents:
+            prompt += '''
+             仅在用户明确要求旧版 Excel 兼容流程时委派给 excel-agent，并提供工作区路径。
+             '''
+
+        middleware: list[AgentMiddleware[Any, Any, Any]] = [
+            RemoteToolsMiddleware(),
+            *budget,
+            TodoListMiddleware(),
+            FileMiddle(),
+            MinioMiddle(),
+            wait_rate_limit,
+            CommandMiddle(),
+            RunActionsMiddleware(),
+            WorkspaceSkillsMiddleware(
+                backend=backend, sources=skills,
+                tools=[document_tools.read_document, document_tools.create_document],
+            ),
+        ]
         self.agent = create_deep_agent(
             model=selected_model,
             checkpointer=checkpointer,
-            subagents=self._get_subagent(selected_model, budget),  # 子代理传入
+            subagents=subagents,
             tools=self._get_tools(), # 工具函数列表
             backend=backend,
             skills=skills,
             system_prompt=prompt,
-            middleware=[
-                RemoteToolsMiddleware(),
-                *budget,
-                TodoListMiddleware(),
-                FileMiddle(),
-                MinioMiddle(),
-                wait_rate_limit,
-                CommandMiddle(),
-                RunActionsMiddleware(),
-                WorkspaceSkillsMiddleware(backend=backend, sources=skills),
-            ],
+            middleware=middleware,
         )
         logger.info("AllAgent 初始化成功")
 
     def _get_subagent(self, model: BaseChatModel, budget: list[ModelBudget]):
         subs = []
-        if cfg.USE_EXCEL: # 如果项目开启excel能力则引入excel子代理
-            from content.subagents import excel_agent
-            subs.append(excel_agent.get_agent(model, budget))
+        if cfg.USE_EXCEL:
+            try:
+                from content.subagents import excel_agent
+
+                subs.append(excel_agent.get_agent(model, budget))
+            except Exception as exc:
+                logger.warning('旧版 Excel MCP 工具暂不可用：%s', type(exc).__name__)
         return subs
 
 

@@ -1,7 +1,7 @@
 import asyncio
 import sys
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
@@ -27,7 +27,6 @@ from core.web_settings import WebSettings
 
 
 AgentFactory = Callable[[AsyncPostgresSaver], CompiledStateGraph]
-ProgressModelFactory = Callable[[], BaseChatModel]
 
 
 def event_loop() -> asyncio.AbstractEventLoop:
@@ -60,8 +59,8 @@ class WebRuntime:
 
 @asynccontextmanager
 async def open_runtime(
-    settings: WebSettings, agent_factory: AgentFactory, progress_model_factory: ProgressModelFactory | None,
-) -> AsyncIterator[WebRuntime | None]:
+    settings: WebSettings, agent_factory: AgentFactory,
+) -> AsyncGenerator[WebRuntime | None, None]:
     if not settings.database_url:
         yield None
         return
@@ -85,23 +84,21 @@ async def open_runtime(
         chat = ChatStore(database, platform)
         await chat.interrupt_pending()
 
-        pinned: OrderedDict[RunModels, tuple[DeepChatAgent, BaseChatModel | None]] = OrderedDict()
+        pinned: OrderedDict[RunModels, DeepChatAgent] = OrderedDict()
         building = asyncio.Lock()
 
-        def configure(models: RunModels) -> tuple[DeepChatAgent, BaseChatModel | None]:
+        def configure(models: RunModels) -> DeepChatAgent:
             if agent_factory is build_agent:
                 from connection.llm import get_llm
 
                 model = get_llm(models.llm)
                 budget = models.llm.input_budget if isinstance(models.llm, PersonalModel) else None
                 graph = build_agent(checkpointer, model=model, vlm=models.vlm, input_budget=budget)
-                progress = progress_model_factory() if progress_model_factory else model
             else:
                 graph = agent_factory(checkpointer)
-                progress = progress_model_factory() if progress_model_factory else None
-            return DeepChatAgent(graph), progress
+            return DeepChatAgent(graph)
 
-        async def select_agent(models: RunModels) -> tuple[DeepChatAgent, BaseChatModel | None]:
+        async def select_agent(models: RunModels) -> DeepChatAgent:
             async with building:
                 if models not in pinned:
                     # Legacy tool discovery may start a subprocess on its own event loop.
