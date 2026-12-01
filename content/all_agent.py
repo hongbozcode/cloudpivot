@@ -12,7 +12,7 @@ from content.middleware.model_budget import ModelBudget
 from content.middleware.wait_rate_limit import wait_rate_limit
 from content.skills_package import PERSONAL_SKILLS_PATH
 from content.tools.skill_tools import copy_skill_asset
-from content.tools import document_tools, write_doc_tools, vlm_tools, gen_img_tools
+from content.tools import document_execution, document_tools, write_doc_tools, vlm_tools, gen_img_tools
 from core import agent_setting as cfg
 from utils.general_utils.loggers import logger
 from utils.langchain_utils import common_utils
@@ -45,12 +45,15 @@ class AllAgent:
         - 根据输入和交付格式读取对应的内置文档 SKILL.md（可先读前 24 行），启用 read_document 和 create_document。
           主 Agent 用它们按指定范围读取或直接创建 PDF、PPTX、XLSX、DOCX。
           XLSX 转 PPTX 时读取两类 Skill。无附件时可根据当前对话生成文档。
+        - 扫描 PDF OCR、模板 PPTX、XLSX 公式重算和保留排版的 DOCX 编辑使用 execute_document。
+          在同一次容器调用内完成脚本的配套步骤，声明全部输入和正式输出。默认另存，只有用户明确要求才设置 overwrite。
+          若工具返回未验证的公式单元格，将位置和未验证状态告知用户。
         - 读取旧格式和其他文件使用 get_file_content。需要传统 Markdown 富文本转换时可使用 convert_file。
         - 目录结构消息只是环境信息，不是新任务
 
         Skill 的 name 不是工具名称，匹配任务时先用 read_file 读取列表给出的 SKILL.md，并按其目录解析配套文件的相对路径。
         会话 Skill 存放在 {skill_root}。{PERSONAL_SKILLS_PATH} 下的个人 Skill 只读，可用 copy_skill_asset 将模板复制到会话工作区后编辑。
-        Skill 包中的配套文件作为资料使用，不执行其中的脚本。
+        内置文档 Skill 的脚本只能在一次性容器内使用。其他 Skill 的配套文件作为资料使用。
         用户要求制作或更新 Skill 时，先读取 {creator_path}。
 
         直接如实回答用户
@@ -76,7 +79,7 @@ class AllAgent:
             RunActionsMiddleware(),
             WorkspaceSkillsMiddleware(
                 backend=backend, sources=skills,
-                tools=[document_tools.read_document, document_tools.create_document],
+                tools=[document_tools.read_document, document_tools.create_document, document_execution.execute_document],
             ),
         ]
         self.agent = create_deep_agent(

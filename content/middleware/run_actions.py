@@ -24,6 +24,7 @@ DESTINATION_ARGS = {
     'write_file': 'file_path', 'edit_file': 'file_path',
     'copy_skill_asset': 'destination_path', 'create_document': 'file_path',
 }
+CANCELLABLE_TOOLS = {'execute_document'}
 
 
 class RunActions:
@@ -36,6 +37,7 @@ class RunActions:
         self.remote_tools: RunRemoteTools | None = None
         self.personal_skills: Path | None = None
         self.pending: set[asyncio.Future] = set()
+        self.cancellable: set[asyncio.Future] = set()
         self.directory_revision = 0
         self.skills_revision = 0
         self.loaded_skills_revision: int | None = None
@@ -44,26 +46,39 @@ class RunActions:
     def workspace_changed(self, name: str, arguments: dict) -> None:
         if name != 'edit_file':
             self.directory_revision += 1
+        if name == 'execute_document':
+            return
         destination = arguments.get(DESTINATION_ARGS.get(name, ''))
         parts = PurePosixPath(destination.replace('\\', '/').strip('/')).parts if isinstance(destination, str) else ()
         if not parts or '..' in parts or ':' in parts[0] or parts[0].casefold() == SKILL_DIR_PATH.casefold():
             self.skills_revision += 1
 
-    async def execute(self, operation: Callable[[], Awaitable[T]]) -> T:
+    async def execute(self, operation: Callable[[], Awaitable[T]], *, cancellable: bool = False) -> T:
         if not self.accepting:
             raise asyncio.CancelledError
         task = asyncio.ensure_future(operation())
         self.pending.add(task)
+        if cancellable:
+            self.cancellable.add(task)
         task.add_done_callback(self._done)
-        return await asyncio.shield(task)
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if cancellable and isinstance(task, asyncio.Task) and not task.cancelling():
+                task.cancel()
+            raise
 
     def _done(self, task: asyncio.Future) -> None:
         self.pending.discard(task)
+        self.cancellable.discard(task)
         if not task.cancelled():
             task.exception()
 
     async def drain(self) -> None:
         self.accepting = False
+        for task in self.cancellable:
+            if isinstance(task, asyncio.Task) and not task.cancelling():
+                task.cancel()
         await asyncio.gather(*self.pending, return_exceptions=True)
 
 
@@ -104,4 +119,4 @@ class RunActionsMiddleware(AgentMiddleware):
         if name == 'task':
             # Subagents can stop between their own tool calls.
             return await invoke()
-        return await actions.execute(invoke)
+        return await actions.execute(invoke, cancellable=name in CANCELLABLE_TOOLS)

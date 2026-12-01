@@ -260,6 +260,20 @@ class DocumentChat(TestChatModel):
             assert last.status == 'error'
             yield ChatGenerationChunk(message=AIMessageChunk(content=last.text))
             return
+        elif prompt.startswith('校验取消复杂文档'):
+            if isinstance(last, HumanMessage):
+                yield SkillChat.call('read_file', file_path='/builtin-skills/pdf/SKILL.md', limit=24)
+                return
+            if last.name == 'read_file':
+                yield SkillChat.call('create_document', file_path='/已交付.pdf', title='Ready report')
+                return
+            if last.name == 'create_document':
+                source = prompt.splitlines()[-1].removeprefix('- ')
+                yield SkillChat.call('execute_document', language='python', script='pass', inputs=[source],
+                                     outputs=[{'path': '/未完成.pdf'}])
+                return
+            yield ChatGenerationChunk(message=AIMessageChunk(content=last.text))
+            return
         elif prompt.startswith('读取旧工作簿'):
             if isinstance(last, HumanMessage):
                 path = prompt.splitlines()[-1].removeprefix('- ')

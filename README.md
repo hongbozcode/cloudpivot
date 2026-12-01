@@ -52,6 +52,31 @@ uv run --locked python main.py
 内置文档 Skill 随仓库部署，版本与许可证见 [Anthropic Skill 来源](content/skills/ANTHROPIC_SOURCE.md)。
 共有运行开销的复测方法见[会话运行性能基线](docs/performance/chat-run-baseline.md)。
 
+### 复杂文档任务
+
+扫描 PDF 的 OCR、按模板生成 PPTX、XLSX 公式重算和保留排版的 Word 编辑使用一次性 Linux 容器。
+Windows 可以用 Docker Desktop 的 Linux 容器模式。确认当前 Docker 引擎类型，并在仓库根目录构建镜像。
+
+```powershell
+docker info --format '{{.OSType}}'
+docker build -f docker/document/Dockerfile -t cloudpivot-document:1 .
+```
+
+将 `CLOUDPIVOT_DOCUMENT_IMAGE=cloudpivot-document:1` 写入后端 `.env` 后启动 CloudPivot。
+容器每次调用独立创建，仅接收当前会话中声明的输入，执行时断网。文件校验通过后才会交付。
+编辑默认另存，明确要求覆盖时会先校验再替换原件。工作簿保留未能重算的公式并报告相关单元格。
+
+也可以在 Linux 虚拟机里使用现有的 Docker Engine。Windows 只需在 `PATH` 中提供 Docker CLI，
+并在启动 CloudPivot 的环境中设置 `DOCKER_HOST=ssh://账号@虚拟机地址`。SSH 账号需要密钥登录和
+运行 Docker 的权限，镜像需要构建在这个引擎上。声明的文件通过 Docker 连接传输，虚拟机无需挂载工作区。
+
+用下面的命令可运行真实容器验收，覆盖四种文档、输入范围、断网和容器清理。
+
+```powershell
+$env:CLOUDPIVOT_TEST_DOCUMENT_IMAGE = 'cloudpivot-document:1'
+uv run --locked python -m unittest discover -s tests -p test_document_execution.py -v
+```
+
 ## 会话工作区
 
 在 LangGraph Studio 或 Agent Chat UI 中创建会话后发送消息。直接调用图时，请传入

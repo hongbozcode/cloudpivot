@@ -35,6 +35,7 @@ class AgentSettings(BaseSettings):
     minio_console_port: str | None = Field(None, validation_alias='MINIO_CONSOLE_PORT')
     tavily_search_key: SecretStr = Field(SecretStr(''), validation_alias='TAVILY_SEARCH_KEY')
     use_excel: bool = Field(False, validation_alias='USE_EXCEL')
+    document_image: str = Field('', validation_alias='CLOUDPIVOT_DOCUMENT_IMAGE')
     langsmith_api_key: SecretStr | None = Field(
         None, validation_alias=AliasChoices('LANGSMITH_API_KEY', 'LANGCHAIN_API_KEY'),
     )
@@ -88,6 +89,7 @@ settings = AgentSettings()
 # These values are read by the existing Agent and workspace modules.
 ROOT_PATH_AGENT = settings.workspace_root
 USE_EXCEL = settings.use_excel
+DOCUMENT_IMAGE = settings.document_image.strip()
 TAVILY_SEARCH_KEY = settings.tavily_search_key.get_secret_value().strip()
 
 LOG_DIR = Path(__file__).resolve().parent

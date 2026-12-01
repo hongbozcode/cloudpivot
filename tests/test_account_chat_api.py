@@ -495,6 +495,53 @@ class AccountChatIntegrationTest(unittest.TestCase):
         self.assertEqual('completed', events[-1]['status'], events)
         return ''.join(event['text'] for event in events if event['type'] == 'text_delta')
 
+    def test_stop_cleans_up_complex_document_and_keeps_a_published_artifact(self):
+        import base64
+        import threading
+
+        from core import agent_setting as config
+        from content.document_container import DocumentContainerError
+        from support_chat import DocumentChat
+
+        received = []
+        started = threading.Event()
+        cleaned = threading.Event()
+
+        def run_container(image, request, timeout, stopped):
+            received.extend(base64.b64decode(item['data']) for item in request['inputs'])
+            started.set()
+            if stopped.wait(8):
+                cleaned.set()
+            raise DocumentContainerError('容器运行结束。')
+
+        self.chat_model = DocumentChat
+        self.login('operator', 'operator-test-pass')
+        session = self.client.post('/api/sessions').json()['id']
+        files = f'/api/sessions/{session}/files'
+        upload = self.client.post(files, params={'name': 'source.txt'}, content=b'only this attachment',
+                                  headers={'Content-Type': 'text/plain'})
+        self.assertEqual(201, upload.status_code, upload.text)
+        self.enterContext(patch.object(config, 'DOCUMENT_IMAGE', 'test-image'))
+        self.enterContext(patch('content.tools.document_execution.run_document_container', run_container))
+        response = self.client.post(f'/api/sessions/{session}/runs', json={
+            'text': '校验取消复杂文档', 'attachment_ids': [upload.json()['id']],
+        })
+        self.assertEqual(202, response.status_code, response.text)
+        run = f"/api/runs/{response.json()['id']}"
+        self.assertTrue(started.wait(8))
+        self.assertEqual([b'only this attachment'], received)
+        self.assertEqual('stopped', self.client.post(f'{run}/stop', json={}).json()['status'])
+        self.assertTrue(cleaned.is_set())
+        events = [json.loads(line[6:]) for line in self.client.get(f'{run}/events').text.splitlines()
+                  if line.startswith('data: ')]
+        [artifact] = [event for event in events if event['type'] == 'artifact']
+        self.assertEqual('已交付.pdf', artifact['name'])
+        download = f"{run}/artifacts/{artifact['artifact_id']}"
+        self.assertTrue(self.client.get(download).content.startswith(b'%PDF'))
+        self.assertEqual(201, self.register('other-document-account', self.create_invite()).status_code)
+        self.login('other-document-account')
+        self.assertEqual(404, self.client.get(download).status_code)
+
     def test_creates_downloadable_pdf_and_workbook_and_turns_a_workbook_range_into_slides(self):
         from contextlib import closing
         from datetime import datetime

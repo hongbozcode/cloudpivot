@@ -1,0 +1,17 @@
+**
+!docker/
+!docker/document/
+!docker/document/runner.py
+!content/
+!content/skills/
+!content/skills/ANTHROPIC_SOURCE.md
+!content/skills/ANTHROPIC_THIRD_PARTY_NOTICES.md
+!content/skills/pdf/
+!content/skills/pdf/**
+!content/skills/pptx/
+!content/skills/pptx/**
+!content/skills/xlsx/
+!content/skills/xlsx/**
+!content/skills/docx/
+!content/skills/docx/**
+**/__pycache__/

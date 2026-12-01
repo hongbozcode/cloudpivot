@@ -10,6 +10,7 @@ TOOL_LABELS = {
     'get_file_content': '读取文件',
     'read_document': '读取文档',
     'create_document': '生成文档',
+    'execute_document': '处理复杂文档',
     'read_file': '读取文件',
     'ls': '查看工作区',
     'glob': '查找文件',
