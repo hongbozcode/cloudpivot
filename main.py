@@ -12,6 +12,7 @@ from sqlalchemy.exc import TimeoutError as DatabaseTimeout
 
 from api import accounts, chat, files, mcp, models, platform, skills, workspace_imports
 from api.bootstrap import AgentFactory, build_agent, open_runtime
+from api.frontend import mount_frontend
 from core.agent_setting import configure_langsmith
 from core.web_settings import WebSettings
 
@@ -70,6 +71,8 @@ def create_app(
     app.include_router(skills.router)
     app.include_router(skills.session_router)
     app.include_router(workspace_imports.router)
+    if settings.frontend_root is not None:
+        mount_frontend(app, settings.frontend_root)
     return app
 
 

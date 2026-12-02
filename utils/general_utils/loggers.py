@@ -3,11 +3,9 @@ import logging
 # 导入路径操作库
 import os
 from core import agent_setting as cfg
-LOG_FILE = os.path.join(cfg.LOG_DIR, 'app.log')
+LOG_FILE = os.environ.get('CLOUDPIVOT_LOG_FILE', os.path.join(cfg.LOG_DIR, 'app.log'))
 
 def setup_logging(log_file=LOG_FILE):
-    # 创建日志目录
-    os.makedirs(os.path.dirname(log_file), exist_ok=True)
     # 获取日志器
     logger = logging.getLogger("AllAgent")
     # 设置日志级别
@@ -16,14 +14,12 @@ def setup_logging(log_file=LOG_FILE):
     if not logger.handlers:
         # 设置日志格式
         formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-        # 创建文件处理器
-        file_handler = logging.FileHandler(log_file, encoding='utf-8')
-        # 设置文件处理器级别
-        file_handler.setLevel(logging.INFO)
-        # 为文件处理器设置格式
-        file_handler.setFormatter(formatter)
-        # 添加文件处理器
-        logger.addHandler(file_handler)
+        if log_file:
+            os.makedirs(os.path.dirname(os.path.abspath(log_file)), exist_ok=True)
+            file_handler = logging.FileHandler(log_file, encoding='utf-8')
+            file_handler.setLevel(logging.INFO)
+            file_handler.setFormatter(formatter)
+            logger.addHandler(file_handler)
         if cfg.NEED_CONSOLE_LOG:
             # 创建控制台处理器
             console_handler = logging.StreamHandler()

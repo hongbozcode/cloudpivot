@@ -1,0 +1,86 @@
+name: cloudpivot
+
+services:
+  api:
+    image: ${CLOUDPIVOT_API_IMAGE:-cloudpivot-api:1}
+    build:
+      context: .
+      dockerfile: docker/deploy/Dockerfile
+      args:
+        CLOUDPIVOT_PYTHON_IMAGE: ${CLOUDPIVOT_PYTHON_IMAGE:-python:3.11.14-slim-bookworm}
+        CLOUDPIVOT_DOCKER_CLI_IMAGE: ${CLOUDPIVOT_DOCKER_CLI_IMAGE:-docker:26.1.4-cli}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 45s
+    env_file: ${CLOUDPIVOT_PLATFORM_ENV:-./docker/deploy/platform.env}
+    environment:
+      AGENT_WORKSPACE_ROOT: /agent_files
+      CLOUDPIVOT_FRONTEND_ROOT: /app/web
+      CLOUDPIVOT_DATABASE_URL: postgres:5432
+      CLOUDPIVOT_DATABASE_NAME: cloudpivot
+      CLOUDPIVOT_DATABASE_USER: cloudpivot
+      CLOUDPIVOT_DATABASE_PASSWORD: ${CLOUDPIVOT_POSTGRES_PASSWORD:?Set CLOUDPIVOT_POSTGRES_PASSWORD}
+      CLOUDPIVOT_REDIS_URL: redis://redis:6379/1
+      CLOUDPIVOT_COOKIE_SECURE: ${CLOUDPIVOT_COOKIE_SECURE:-true}
+      CLOUDPIVOT_DOCUMENT_IMAGE: ${CLOUDPIVOT_DOCUMENT_IMAGE:-cloudpivot-document:1}
+      CLOUDPIVOT_DOCUMENT_REUSE_PER_RUN: 'false'
+    ports:
+      - '${CLOUDPIVOT_BIND_IP:-127.0.0.1}:${CLOUDPIVOT_HTTP_PORT:-8080}:8000'
+    group_add:
+      - '${CLOUDPIVOT_DOCKER_GID:?Set CLOUDPIVOT_DOCKER_GID}'
+    volumes:
+      - workspace:/agent_files
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=2).close()']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  postgres:
+    image: ${CLOUDPIVOT_POSTGRES_IMAGE:-postgres:18.7}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cloudpivot
+      POSTGRES_USER: cloudpivot
+      POSTGRES_PASSWORD: ${CLOUDPIVOT_POSTGRES_PASSWORD:?Set CLOUDPIVOT_POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -h, '127.0.0.1', -U, cloudpivot, -d, cloudpivot]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: ${CLOUDPIVOT_REDIS_IMAGE:-redis:8.10.3}
+    command: [redis-server, --save, '', --appendonly, 'no']
+    restart: unless-stopped
+    tmpfs: /data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  document:
+    image: ${CLOUDPIVOT_DOCUMENT_IMAGE:-cloudpivot-document:1}
+    profiles: [build-only]
+    build:
+      context: .
+      dockerfile: docker/document/Dockerfile
+
+volumes:
+  postgres:
+  workspace:

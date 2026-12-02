@@ -60,6 +60,7 @@ class WebSettings(BaseSettings):
     cookie_secure: bool = Field(True, validation_alias='CLOUDPIVOT_COOKIE_SECURE')
     session_seconds: int = Field(7 * 24 * 60 * 60, gt=0)
     uvicorn_port: int = Field(8000, validation_alias='UVICORN_PORT', ge=0, le=65535)
+    frontend_root: Path | None = Field(None, validation_alias='CLOUDPIVOT_FRONTEND_ROOT')
     base_llm: str = Field('', validation_alias='BASE_LLM')
     base_vlm: str = Field('', validation_alias='BASE_VLM')
     platform_llms: CommaSeparated = Field((), validation_alias='CLOUDPIVOT_PLATFORM_LLMS')
