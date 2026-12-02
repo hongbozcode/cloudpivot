@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from typing import cast
 from uuid import UUID
 
@@ -16,13 +18,17 @@ from langgraph.graph.state import CompiledStateGraph
 from connection.chat import ChatStore, CompletedContext, RunInput, TerminalStatus
 from connection.models import RunModels
 from connection.tool_approvals import Decision
+from content.document_container import DocumentContainerError, DocumentContainerScope, current_document_scope
 from content.middleware.remote_tools import RunRemoteTools
 from content.middleware.run_actions import RunActions, current_actions
 from content.run_artifacts import RunArtifacts
 from content.run_progress import RunProgress
+from content.run_timings import RunTimings, current_timings
 from content.skills_package import materialize_skills
+from core import agent_setting as config
 
 logger = logging.getLogger(__name__)
+timing_logger = logging.getLogger('AllAgent')
 
 
 class DeepChatAgent:
@@ -78,7 +84,7 @@ class ChatRuns:
     def start(self, run_id: UUID, session_id: UUID, run_input: RunInput) -> None:
         if run_id in self.stops:
             return
-        task = asyncio.create_task(self._run(run_id, session_id, run_input))
+        task = asyncio.create_task(self._run(run_id, session_id, run_input, perf_counter()))
         self.tasks[run_id] = task
         task.add_done_callback(lambda _: self.tasks.pop(run_id, None))
 
@@ -109,10 +115,16 @@ class ChatRuns:
         await asyncio.gather(*tasks, return_exceptions=True)
         await self.store.interrupt_pending()
 
-    async def _run(self, run_id: UUID, session_id: UUID, run_input: RunInput) -> None:
+    async def _run(self, run_id: UUID, session_id: UUID, run_input: RunInput, queued_at: float) -> None:
         status: TerminalStatus = 'completed'
         actions = RunActions()
         token = current_actions.set(actions)
+        document_scope = DocumentContainerScope() if config.DOCUMENT_REUSE_PER_RUN else None
+        document_token = current_document_scope.set(document_scope)
+        timings = RunTimings() if config.DOCUMENT_TIMINGS else None
+        timing_token = current_timings.set(timings)
+        if timings is not None:
+            timings.add('run_queue', perf_counter() - queued_at)
         artifacts = None
         skill_directory = None
         try:
@@ -145,13 +157,19 @@ class ChatRuns:
             logger.warning('Agent run %s failed (%s)', run_id, type(exc).__name__)
             status = 'failed'
         finally:
-            settlement = asyncio.create_task(self._settle(run_id, actions, artifacts, skill_directory))
+            settlement = asyncio.create_task(self._settle(run_id, actions, artifacts, skill_directory, document_scope))
             try:
                 await asyncio.shield(settlement)
             except asyncio.CancelledError:
-                await settlement
+                await asyncio.gather(settlement, return_exceptions=True)
                 raise
+            except DocumentContainerError:
+                status = 'failed'
             finally:
+                if timings is not None:
+                    timing_logger.info('Document run timings %s %s', run_id, json.dumps(timings.snapshot()))
+                current_timings.reset(timing_token)
+                current_document_scope.reset(document_token)
                 current_actions.reset(token)
         try:
             await self.store.finish(run_id, status)
@@ -160,7 +178,7 @@ class ChatRuns:
 
     async def _settle(
         self, run_id: UUID, actions: RunActions, artifacts: RunArtifacts | None,
-        skill_directory: TemporaryDirectory | None,
+        skill_directory: TemporaryDirectory | None, document_scope: DocumentContainerScope | None,
     ) -> None:
         try:
             await actions.drain()
@@ -174,3 +192,5 @@ class ChatRuns:
                     await asyncio.to_thread(skill_directory.cleanup)
                 except OSError as exc:
                     logger.warning('Could not clean up personal skills for run %s (%s)', run_id, type(exc).__name__)
+            if document_scope is not None:
+                await asyncio.to_thread(document_scope.close)

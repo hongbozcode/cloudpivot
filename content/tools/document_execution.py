@@ -19,10 +19,11 @@ from pydantic import BaseModel, Field
 from pypdfium2 import PdfDocument
 
 from content.document_container import (
-    ENVIRONMENT_REQUIRED, MAX_TRANSFER, DocumentContainerError, run_document_container,
+    ENVIRONMENT_REQUIRED, MAX_JOB_TIMEOUT, MAX_TRANSFER, DocumentContainerError, run_document_container,
 )
 from content.file_preview import MAX_PREVIEW_BYTES, pdf_lock
 from content.run_artifacts import is_artifact_path
+from content.run_timings import measure
 from content.tools.document_tools import DOCUMENT_FORMATS, MAX_ARCHIVE_BYTES
 from content.workspace import get_workspace_root
 from core import agent_setting as config
@@ -162,10 +163,13 @@ def _execute(
                 data = base64.b64decode(record['data'], validate=True)
                 if not 0 < len(data) <= min(remaining, MAX_PREVIEW_BYTES):
                     raise ValueError('Invalid document size')
-                _validate_document(data, target.suffix.lower())
+                with measure('host_validation'):
+                    _validate_document(data, target.suffix.lower())
+                    if target.suffix.lower() == '.xlsx':
+                        formulas = _formula_report(record.get('formulas'))
                 entry = {'path': workspace_path(target, root)}
                 if target.suffix.lower() == '.xlsx':
-                    entry['formulas'] = _formula_report(record.get('formulas'))
+                    entry['formulas'] = formulas
             except Exception as exc:
                 raise ToolException(f'产物校验失败，未交付 {output.path}。') from exc
             result.append(entry)
@@ -201,7 +205,7 @@ async def execute_document(
     script: Annotated[str, Field(min_length=1, max_length=32_000)],
     outputs: Annotated[list[DocumentOutput], Field(min_length=1, max_length=6)],
     inputs: Annotated[list[WorkspacePath], Field(max_length=12)] | None = None,
-    timeout: Annotated[int, Field(ge=5, le=120)] = 90,
+    timeout: Annotated[int, Field(ge=5, le=MAX_JOB_TIMEOUT)] = 90,
 ) -> dict:
     """在一次性离线 Linux 容器中执行文档脚本并校验正式产物。
 

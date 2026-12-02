@@ -10,6 +10,7 @@ from typing import Literal, TypeVar, cast
 from content.document_container import run_document_container
 from content.file_preview import MAX_PREVIEW_BYTES, VisualPreview, pdf_preview
 from content.run_artifacts import ARTIFACT_NAMESPACE
+from content.run_timings import count, measure
 from core import agent_setting as config
 from utils.doc_utils.os_utils import is_link
 
@@ -33,14 +34,16 @@ def _cached(key: tuple, create: Callable[[], T], stopped: Event) -> T:
     global cache_size
 
     lock = render_locks[hash(key) % len(render_locks)]
-    while not lock.acquire(timeout=0.1):
-        if stopped.is_set():
-            raise VisualUnavailable('文档渲染已取消。')
+    with measure('render_queue'):
+        while not lock.acquire(timeout=0.1):
+            if stopped.is_set():
+                raise VisualUnavailable('文档渲染已取消。')
     try:
         if stopped.is_set():
             raise VisualUnavailable('文档渲染已取消。')
         with cache_lock:
             if key in cache:
+                count('render_cache_hits')
                 cache.move_to_end(key)
                 return cast(T, cache[key][0])
         value = create()
@@ -100,8 +103,13 @@ def visual_preview(
         (version, view, sheet), lambda: _convert(data, extension, view, sheet, 0, stopped)[0], stopped,
     )
     return _cached(
-        (version, view, sheet, page, thumbnail), lambda: pdf_preview(pdf, page, thumbnail=thumbnail), stopped,
+        (version, view, sheet, page, thumbnail), lambda: _render_page(pdf, page, thumbnail), stopped,
     )
+
+
+def _render_page(pdf: bytes, page: int, thumbnail: bool) -> VisualPreview:
+    with measure('render'):
+        return pdf_preview(pdf, page, thumbnail=thumbnail)
 
 
 def quality_directory(workspace: Path, digest: str) -> Path:

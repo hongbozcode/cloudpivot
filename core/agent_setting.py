@@ -36,6 +36,8 @@ class AgentSettings(BaseSettings):
     tavily_search_key: SecretStr = Field(SecretStr(''), validation_alias='TAVILY_SEARCH_KEY')
     use_excel: bool = Field(False, validation_alias='USE_EXCEL')
     document_image: str = Field('', validation_alias='CLOUDPIVOT_DOCUMENT_IMAGE')
+    document_reuse_per_run: bool = Field(False, validation_alias='CLOUDPIVOT_DOCUMENT_REUSE_PER_RUN')
+    document_timings: bool = Field(False, validation_alias='CLOUDPIVOT_DOCUMENT_TIMINGS')
     langsmith_api_key: SecretStr | None = Field(
         None, validation_alias=AliasChoices('LANGSMITH_API_KEY', 'LANGCHAIN_API_KEY'),
     )
@@ -90,6 +92,8 @@ settings = AgentSettings()
 ROOT_PATH_AGENT = settings.workspace_root
 USE_EXCEL = settings.use_excel
 DOCUMENT_IMAGE = settings.document_image.strip()
+DOCUMENT_REUSE_PER_RUN = settings.document_reuse_per_run
+DOCUMENT_TIMINGS = settings.document_timings
 TAVILY_SEARCH_KEY = settings.tavily_search_key.get_secret_value().strip()
 
 LOG_DIR = Path(__file__).resolve().parent

@@ -8,6 +8,7 @@ from uuid import uuid4
 from langchain.agents.middleware import AgentMiddleware
 
 from content.run_progress import RunProgress
+from content.run_timings import count
 from core.agent_setting import SKILL_DIR_PATH
 
 if TYPE_CHECKING:
@@ -88,6 +89,10 @@ current_actions: ContextVar[RunActions | None] = ContextVar('run_actions', defau
 
 
 class RunActionsMiddleware(AgentMiddleware):
+    async def awrap_model_call(self, request, handler):
+        count('agent_model_calls')
+        return await handler(request)
+
     async def awrap_tool_call(self, request, handler):
         actions = current_actions.get()
         if actions is None:

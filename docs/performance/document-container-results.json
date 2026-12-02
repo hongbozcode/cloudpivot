@@ -1,0 +1,1271 @@
+{
+  "live_chat_and_documents": {
+    "environment": "Windows-10-10.0.22631-SP0",
+    "python": "3.11.16",
+    "linux_engine": "Docker 26.1.4 / Linux 3.10.0-957.el7.x86_64, over localhost SSH relay",
+    "model": {
+      "text": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "vision": "Qwen/Qwen3-VL-30B-A3B-Instruct"
+    },
+    "image": "cloudpivot-document:task5-7ee52f4565",
+    "guided_visual": false,
+    "baseline_targets": null,
+    "samples": {
+      "per-call": {
+        "chat": [
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 4373.0,
+            "stage_ms": {
+              "run_queue": 0.1
+            },
+            "counts": {
+              "agent_model_calls": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 1,
+            "artifact_quality": {
+              "case": "chat",
+              "artifacts": [],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": []
+          }
+        ],
+        "basic_docx": [
+          {
+            "progress_ms": 4850.1,
+            "artifact_ms": 8749.8,
+            "total_ms": 31846.3,
+            "stage_ms": {
+              "run_queue": 0.11,
+              "render_queue": 0.0,
+              "container_create": 130.08,
+              "input_encode": 0.24,
+              "container_start": 384.41,
+              "output_receive": 136.57,
+              "output_decode": 0.04,
+              "input_receive": 0.08,
+              "input_files": 0.11,
+              "render": 1803.91,
+              "container_validation": 0.54,
+              "output_files": 0.36,
+              "container_cleanup": 93.24,
+              "vision_model": 2862.86
+            },
+            "counts": {
+              "agent_model_calls": 5,
+              "container_requests": 1,
+              "containers_created": 1,
+              "runner_replies_measured": 1,
+              "containers_cleaned": 1,
+              "vision_model_calls": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 6,
+            "artifact_quality": {
+              "case": "basic_docx",
+              "artifacts": [
+                "basic.docx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          }
+        ],
+        "complex_xlsx": [
+          {
+            "progress_ms": 6160.1,
+            "artifact_ms": 36202.3,
+            "total_ms": 81367.7,
+            "stage_ms": {
+              "run_queue": 0.1,
+              "container_create": 146.73,
+              "input_encode": 0.06,
+              "container_start": 384.88,
+              "output_receive": 128.26,
+              "output_decode": 0.03,
+              "input_receive": 0.04,
+              "input_files": 0.06,
+              "script": 403.33,
+              "container_validation": 1498.89,
+              "output_files": 0.35,
+              "container_cleanup": 87.58,
+              "host_validation": 2.34
+            },
+            "counts": {
+              "agent_model_calls": 5,
+              "container_requests": 1,
+              "containers_created": 1,
+              "runner_replies_measured": 1,
+              "containers_cleaned": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 5,
+            "artifact_quality": {
+              "case": "complex_xlsx",
+              "artifacts": [
+                "summary.xlsx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": []
+          }
+        ]
+      },
+      "per-run": {
+        "chat": [
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 3412.0,
+            "stage_ms": {
+              "run_queue": 0.11
+            },
+            "counts": {
+              "agent_model_calls": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 1,
+            "artifact_quality": {
+              "case": "chat",
+              "artifacts": [],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": []
+          }
+        ],
+        "basic_docx": [
+          {
+            "progress_ms": 5102.8,
+            "artifact_ms": 7702.4,
+            "total_ms": 39264.5,
+            "stage_ms": {
+              "run_queue": 0.11,
+              "render_queue": 0.01,
+              "container_queue": 0.0,
+              "container_create": 149.94,
+              "input_encode": 0.17,
+              "container_start": 394.68,
+              "output_receive": 131.5,
+              "output_decode": 0.06,
+              "input_receive": 0.08,
+              "input_files": 0.09,
+              "render": 1392.6,
+              "container_validation": 0.51,
+              "output_files": 0.23,
+              "vision_model": 4930.8,
+              "container_cleanup": 109.88
+            },
+            "counts": {
+              "agent_model_calls": 5,
+              "container_requests": 1,
+              "containers_created": 1,
+              "runner_replies_measured": 1,
+              "vision_model_calls": 1,
+              "containers_cleaned": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 6,
+            "artifact_quality": {
+              "case": "basic_docx",
+              "artifacts": [
+                "basic.docx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          }
+        ],
+        "complex_xlsx": [
+          {
+            "progress_ms": 2668.8,
+            "artifact_ms": 20317.3,
+            "total_ms": 126158.0,
+            "stage_ms": {
+              "run_queue": 0.1,
+              "container_queue": 0.0,
+              "container_create": 130.18,
+              "input_encode": 0.06,
+              "container_start": 408.87,
+              "output_receive": 135.26,
+              "output_decode": 0.03,
+              "input_receive": 0.05,
+              "input_files": 0.05,
+              "script": 358.63,
+              "container_validation": 1544.72,
+              "output_files": 0.43,
+              "host_validation": 2.46,
+              "container_cleanup": 133.29
+            },
+            "counts": {
+              "agent_model_calls": 5,
+              "container_requests": 1,
+              "containers_created": 1,
+              "runner_replies_measured": 1,
+              "containers_cleaned": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 5,
+            "artifact_quality": {
+              "case": "complex_xlsx",
+              "artifacts": [
+                "summary.xlsx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": []
+          }
+        ]
+      }
+    },
+    "medians": {
+      "per-call": {
+        "chat": {
+          "progress_ms": null,
+          "artifact_ms": null,
+          "total_ms": 4373.0,
+          "model_calls": 1,
+          "stage_ms": {
+            "run_queue": 0.1
+          },
+          "stage_samples": {
+            "run_queue": 1
+          },
+          "accepted": 1,
+          "completed": 1,
+          "quality_passed": 1,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        },
+        "basic_docx": {
+          "progress_ms": 4850.1,
+          "artifact_ms": 8749.8,
+          "total_ms": 31846.3,
+          "model_calls": 6,
+          "stage_ms": {
+            "container_cleanup": 93.24,
+            "container_create": 130.08,
+            "container_start": 384.41,
+            "container_validation": 0.54,
+            "input_encode": 0.24,
+            "input_files": 0.11,
+            "input_receive": 0.08,
+            "output_decode": 0.04,
+            "output_files": 0.36,
+            "output_receive": 136.57,
+            "render": 1803.91,
+            "render_queue": 0.0,
+            "run_queue": 0.11,
+            "vision_model": 2862.86
+          },
+          "stage_samples": {
+            "container_cleanup": 1,
+            "container_create": 1,
+            "container_start": 1,
+            "container_validation": 1,
+            "input_encode": 1,
+            "input_files": 1,
+            "input_receive": 1,
+            "output_decode": 1,
+            "output_files": 1,
+            "output_receive": 1,
+            "render": 1,
+            "render_queue": 1,
+            "run_queue": 1,
+            "vision_model": 1
+          },
+          "accepted": 1,
+          "completed": 1,
+          "quality_passed": 1,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        },
+        "complex_xlsx": {
+          "progress_ms": 6160.1,
+          "artifact_ms": 36202.3,
+          "total_ms": 81367.7,
+          "model_calls": 5,
+          "stage_ms": {
+            "container_cleanup": 87.58,
+            "container_create": 146.73,
+            "container_start": 384.88,
+            "container_validation": 1498.89,
+            "host_validation": 2.34,
+            "input_encode": 0.06,
+            "input_files": 0.06,
+            "input_receive": 0.04,
+            "output_decode": 0.03,
+            "output_files": 0.35,
+            "output_receive": 128.26,
+            "run_queue": 0.1,
+            "script": 403.33
+          },
+          "stage_samples": {
+            "container_cleanup": 1,
+            "container_create": 1,
+            "container_start": 1,
+            "container_validation": 1,
+            "host_validation": 1,
+            "input_encode": 1,
+            "input_files": 1,
+            "input_receive": 1,
+            "output_decode": 1,
+            "output_files": 1,
+            "output_receive": 1,
+            "run_queue": 1,
+            "script": 1
+          },
+          "accepted": 1,
+          "completed": 1,
+          "quality_passed": 1,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        }
+      },
+      "per-run": {
+        "chat": {
+          "progress_ms": null,
+          "artifact_ms": null,
+          "total_ms": 3412.0,
+          "model_calls": 1,
+          "stage_ms": {
+            "run_queue": 0.11
+          },
+          "stage_samples": {
+            "run_queue": 1
+          },
+          "accepted": 1,
+          "completed": 1,
+          "quality_passed": 1,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        },
+        "basic_docx": {
+          "progress_ms": 5102.8,
+          "artifact_ms": 7702.4,
+          "total_ms": 39264.5,
+          "model_calls": 6,
+          "stage_ms": {
+            "container_cleanup": 109.88,
+            "container_create": 149.94,
+            "container_queue": 0.0,
+            "container_start": 394.68,
+            "container_validation": 0.51,
+            "input_encode": 0.17,
+            "input_files": 0.09,
+            "input_receive": 0.08,
+            "output_decode": 0.06,
+            "output_files": 0.23,
+            "output_receive": 131.5,
+            "render": 1392.6,
+            "render_queue": 0.01,
+            "run_queue": 0.11,
+            "vision_model": 4930.8
+          },
+          "stage_samples": {
+            "container_cleanup": 1,
+            "container_create": 1,
+            "container_queue": 1,
+            "container_start": 1,
+            "container_validation": 1,
+            "input_encode": 1,
+            "input_files": 1,
+            "input_receive": 1,
+            "output_decode": 1,
+            "output_files": 1,
+            "output_receive": 1,
+            "render": 1,
+            "render_queue": 1,
+            "run_queue": 1,
+            "vision_model": 1
+          },
+          "accepted": 1,
+          "completed": 1,
+          "quality_passed": 1,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        },
+        "complex_xlsx": {
+          "progress_ms": 2668.8,
+          "artifact_ms": 20317.3,
+          "total_ms": 126158.0,
+          "model_calls": 5,
+          "stage_ms": {
+            "container_cleanup": 133.29,
+            "container_create": 130.18,
+            "container_queue": 0.0,
+            "container_start": 408.87,
+            "container_validation": 1544.72,
+            "host_validation": 2.46,
+            "input_encode": 0.06,
+            "input_files": 0.05,
+            "input_receive": 0.05,
+            "output_decode": 0.03,
+            "output_files": 0.43,
+            "output_receive": 135.26,
+            "run_queue": 0.1,
+            "script": 358.63
+          },
+          "stage_samples": {
+            "container_cleanup": 1,
+            "container_create": 1,
+            "container_queue": 1,
+            "container_start": 1,
+            "container_validation": 1,
+            "host_validation": 1,
+            "input_encode": 1,
+            "input_files": 1,
+            "input_receive": 1,
+            "output_decode": 1,
+            "output_files": 1,
+            "output_receive": 1,
+            "run_queue": 1,
+            "script": 1
+          },
+          "accepted": 1,
+          "completed": 1,
+          "quality_passed": 1,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        }
+      }
+    }
+  },
+  "guided_visual_revision": {
+    "environment": "Windows-10-10.0.22631-SP0",
+    "python": "3.11.16",
+    "linux_engine": "Docker 26.1.4 / Linux 3.10.0-957.el7.x86_64, over localhost SSH relay",
+    "model": {
+      "text": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "vision": "Qwen/Qwen3-VL-30B-A3B-Instruct"
+    },
+    "image": "cloudpivot-document:task5-7ee52f4565",
+    "guided_visual": true,
+    "baseline_targets": null,
+    "samples": {
+      "per-call": {
+        "visual_pptx": [
+          {
+            "progress_ms": 357.5,
+            "artifact_ms": 1772.9,
+            "total_ms": 22881.7,
+            "stage_ms": {
+              "run_queue": 0.1,
+              "container_create": 559.27,
+              "input_encode": 1.04,
+              "container_start": 1600.11,
+              "output_receive": 475.21,
+              "output_decode": 0.26,
+              "input_receive": 0.29,
+              "input_files": 0.35,
+              "script": 585.37,
+              "output_files": 1.13,
+              "container_cleanup": 343.66,
+              "host_validation": 9.1,
+              "render_queue": 0.01,
+              "render": 3496.88,
+              "container_validation": 0.97,
+              "vision_model": 11373.4
+            },
+            "counts": {
+              "agent_model_calls": 6,
+              "container_requests": 4,
+              "containers_created": 4,
+              "runner_replies_measured": 4,
+              "containers_cleaned": 4,
+              "vision_model_calls": 2,
+              "provider_text_calls": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 3,
+            "artifact_quality": {
+              "case": "visual_pptx",
+              "artifacts": [
+                "draft.pptx",
+                "final.pptx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ],
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          },
+          {
+            "progress_ms": 346.9,
+            "artifact_ms": 1523.3,
+            "total_ms": 15321.3,
+            "stage_ms": {
+              "run_queue": 0.1,
+              "container_create": 532.61,
+              "input_encode": 0.82,
+              "container_start": 1504.99,
+              "output_receive": 476.91,
+              "output_decode": 0.24,
+              "input_receive": 0.31,
+              "input_files": 0.48,
+              "script": 383.23,
+              "output_files": 0.74,
+              "container_cleanup": 355.71,
+              "host_validation": 6.97,
+              "render_queue": 0.01,
+              "render": 3180.08,
+              "container_validation": 0.87,
+              "vision_model": 5599.22
+            },
+            "counts": {
+              "agent_model_calls": 6,
+              "container_requests": 4,
+              "containers_created": 4,
+              "runner_replies_measured": 4,
+              "containers_cleaned": 4,
+              "vision_model_calls": 2,
+              "provider_text_calls": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 3,
+            "artifact_quality": {
+              "case": "visual_pptx",
+              "artifacts": [
+                "draft.pptx",
+                "final.pptx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": [
+                    "文本在右上角被裁切，文字 'review' 及其后的部分被截断，无法完整显示。"
+                  ]
+                }
+              ],
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          },
+          {
+            "progress_ms": 356.1,
+            "artifact_ms": 1515.4,
+            "total_ms": 14953.3,
+            "stage_ms": {
+              "run_queue": 0.1,
+              "container_create": 552.0,
+              "input_encode": 0.8,
+              "container_start": 1453.75,
+              "output_receive": 469.65,
+              "output_decode": 0.24,
+              "input_receive": 0.3,
+              "input_files": 0.44,
+              "script": 434.34,
+              "output_files": 1.39,
+              "container_cleanup": 366.77,
+              "host_validation": 7.34,
+              "render_queue": 0.01,
+              "render": 3085.24,
+              "container_validation": 1.06,
+              "vision_model": 4171.66
+            },
+            "counts": {
+              "agent_model_calls": 6,
+              "container_requests": 4,
+              "containers_created": 4,
+              "runner_replies_measured": 4,
+              "containers_cleaned": 4,
+              "vision_model_calls": 2,
+              "provider_text_calls": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 3,
+            "artifact_quality": {
+              "case": "visual_pptx",
+              "artifacts": [
+                "draft.pptx",
+                "final.pptx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": [
+                    "文字裁切：标题 'CloudPivot release review f' 在右侧被裁切，无法完整显示。",
+                    "字体回退疑似：标题中的 'Pivot' 字体较粗且笔画圆润，可能与周围 'Cloud' 和 'release' 的字体不一致，存在字体回退的可能。"
+                  ]
+                }
+              ],
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          }
+        ]
+      },
+      "per-run": {
+        "visual_pptx": [
+          {
+            "progress_ms": 498.9,
+            "artifact_ms": 1490.9,
+            "total_ms": 19121.5,
+            "stage_ms": {
+              "run_queue": 0.11,
+              "container_queue": 0.01,
+              "container_create": 125.98,
+              "input_encode": 0.53,
+              "container_start": 1516.02,
+              "output_receive": 446.01,
+              "output_decode": 0.18,
+              "input_receive": 0.29,
+              "input_files": 0.35,
+              "script": 384.78,
+              "output_files": 0.7,
+              "host_validation": 7.96,
+              "render_queue": 0.01,
+              "render": 3414.39,
+              "container_validation": 0.96,
+              "vision_model": 8202.06,
+              "container_cleanup": 115.76
+            },
+            "counts": {
+              "agent_model_calls": 6,
+              "container_requests": 4,
+              "containers_created": 1,
+              "runner_replies_measured": 4,
+              "container_reuses": 3,
+              "vision_model_calls": 2,
+              "provider_text_calls": 1,
+              "containers_cleaned": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 3,
+            "artifact_quality": {
+              "case": "visual_pptx",
+              "artifacts": [
+                "draft.pptx",
+                "final.pptx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": [
+                    "文字裁切或溢出：标题 'CloudPivot release review fo' 在页面右边缘被裁切，部分文本不可见，依据为文本在水平方向延伸至页面边界外。",
+                    "元素重叠：无明显元素重叠，所有可见文本清晰独立。"
+                  ]
+                }
+              ],
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          },
+          {
+            "progress_ms": 503.5,
+            "artifact_ms": 1494.5,
+            "total_ms": 14074.0,
+            "stage_ms": {
+              "run_queue": 0.11,
+              "container_queue": 0.01,
+              "container_create": 126.41,
+              "input_encode": 0.62,
+              "container_start": 1538.02,
+              "output_receive": 416.55,
+              "output_decode": 0.22,
+              "input_receive": 0.53,
+              "input_files": 0.44,
+              "script": 383.73,
+              "output_files": 0.78,
+              "host_validation": 13.79,
+              "render_queue": 0.01,
+              "render": 3489.24,
+              "container_validation": 1.13,
+              "vision_model": 4117.35,
+              "container_cleanup": 115.49
+            },
+            "counts": {
+              "agent_model_calls": 6,
+              "container_requests": 4,
+              "containers_created": 1,
+              "runner_replies_measured": 4,
+              "container_reuses": 3,
+              "vision_model_calls": 2,
+              "provider_text_calls": 1,
+              "containers_cleaned": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 3,
+            "artifact_quality": {
+              "case": "visual_pptx",
+              "artifacts": [
+                "draft.pptx",
+                "final.pptx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": [
+                    "标题文字被裁切，部分文本（如 'review f...'）超出了可见区域右边界。"
+                  ]
+                }
+              ],
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          },
+          {
+            "progress_ms": 321.4,
+            "artifact_ms": 1516.6,
+            "total_ms": 14810.1,
+            "stage_ms": {
+              "run_queue": 0.1,
+              "container_queue": 0.01,
+              "container_create": 130.12,
+              "input_encode": 0.55,
+              "container_start": 1460.07,
+              "output_receive": 438.69,
+              "output_decode": 0.19,
+              "input_receive": 0.29,
+              "input_files": 0.4,
+              "script": 534.78,
+              "output_files": 1.44,
+              "host_validation": 6.92,
+              "render_queue": 0.01,
+              "render": 3093.51,
+              "container_validation": 1.06,
+              "vision_model": 4020.97,
+              "container_cleanup": 133.29
+            },
+            "counts": {
+              "agent_model_calls": 6,
+              "container_requests": 4,
+              "containers_created": 1,
+              "runner_replies_measured": 4,
+              "container_reuses": 3,
+              "vision_model_calls": 2,
+              "provider_text_calls": 1,
+              "containers_cleaned": 1
+            },
+            "status": "completed",
+            "failed_tools": [],
+            "model_calls": 3,
+            "artifact_quality": {
+              "case": "visual_pptx",
+              "artifacts": [
+                "draft.pptx",
+                "final.pptx"
+              ],
+              "passed": true
+            },
+            "leftover_containers": 0,
+            "vision_reviews": [
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": [
+                    "标题文字 'CloudPivot release review' 的末尾被裁切，位于页面右边缘处，可见部分仅到 'evi' 后，其后内容不可见，判定为文字裁切。"
+                  ]
+                }
+              ],
+              [
+                {
+                  "page": 1,
+                  "checked": true,
+                  "findings": []
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "medians": {
+      "per-call": {
+        "visual_pptx": {
+          "progress_ms": 356.1,
+          "artifact_ms": 1523.3,
+          "total_ms": 15321.3,
+          "model_calls": 3,
+          "stage_ms": {
+            "container_cleanup": 355.71,
+            "container_create": 552.0,
+            "container_start": 1504.99,
+            "container_validation": 0.97,
+            "host_validation": 7.34,
+            "input_encode": 0.82,
+            "input_files": 0.44,
+            "input_receive": 0.3,
+            "output_decode": 0.24,
+            "output_files": 1.13,
+            "output_receive": 475.21,
+            "render": 3180.08,
+            "render_queue": 0.01,
+            "run_queue": 0.1,
+            "script": 434.34,
+            "vision_model": 5599.22
+          },
+          "stage_samples": {
+            "container_cleanup": 3,
+            "container_create": 3,
+            "container_start": 3,
+            "container_validation": 3,
+            "host_validation": 3,
+            "input_encode": 3,
+            "input_files": 3,
+            "input_receive": 3,
+            "output_decode": 3,
+            "output_files": 3,
+            "output_receive": 3,
+            "render": 3,
+            "render_queue": 3,
+            "run_queue": 3,
+            "script": 3,
+            "vision_model": 3
+          },
+          "accepted": 3,
+          "completed": 3,
+          "quality_passed": 3,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        }
+      },
+      "per-run": {
+        "visual_pptx": {
+          "progress_ms": 498.9,
+          "artifact_ms": 1494.5,
+          "total_ms": 14810.1,
+          "model_calls": 3,
+          "stage_ms": {
+            "container_cleanup": 115.76,
+            "container_create": 126.41,
+            "container_queue": 0.01,
+            "container_start": 1516.02,
+            "container_validation": 1.06,
+            "host_validation": 7.96,
+            "input_encode": 0.55,
+            "input_files": 0.4,
+            "input_receive": 0.29,
+            "output_decode": 0.19,
+            "output_files": 0.78,
+            "output_receive": 438.69,
+            "render": 3414.39,
+            "render_queue": 0.01,
+            "run_queue": 0.11,
+            "script": 384.78,
+            "vision_model": 4117.35
+          },
+          "stage_samples": {
+            "container_cleanup": 3,
+            "container_create": 3,
+            "container_queue": 3,
+            "container_start": 3,
+            "container_validation": 3,
+            "host_validation": 3,
+            "input_encode": 3,
+            "input_files": 3,
+            "input_receive": 3,
+            "output_decode": 3,
+            "output_files": 3,
+            "output_receive": 3,
+            "render": 3,
+            "render_queue": 3,
+            "run_queue": 3,
+            "script": 3,
+            "vision_model": 3
+          },
+          "accepted": 3,
+          "completed": 3,
+          "quality_passed": 3,
+          "failed_tools": 0,
+          "leftover_containers": 0
+        }
+      }
+    }
+  },
+  "task01_replay": {
+    "original_commit": "c6886079fbdde1ded8d9912395125bea288853b1",
+    "original": {
+      "environment": "Windows-10-10.0.22631-SP0",
+      "python": "3.11.16",
+      "model": "BenchmarkModel",
+      "model_delay_ms": 100.0,
+      "samples": {
+        "chat": [
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 840.7,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 963.1,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 972.7,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 828.8,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 962.9,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          }
+        ],
+        "chat_with_tool": [
+          {
+            "progress_ms": 815.8,
+            "artifact_ms": null,
+            "total_ms": 1459.8,
+            "model_calls": 3,
+            "progress_model_calls": 1
+          },
+          {
+            "progress_ms": 679.2,
+            "artifact_ms": null,
+            "total_ms": 1439.5,
+            "model_calls": 3,
+            "progress_model_calls": 1
+          },
+          {
+            "progress_ms": 845.9,
+            "artifact_ms": null,
+            "total_ms": 1594.5,
+            "model_calls": 3,
+            "progress_model_calls": 1
+          },
+          {
+            "progress_ms": 834.0,
+            "artifact_ms": null,
+            "total_ms": 1577.4,
+            "model_calls": 3,
+            "progress_model_calls": 1
+          },
+          {
+            "progress_ms": 815.7,
+            "artifact_ms": null,
+            "total_ms": 1461.3,
+            "model_calls": 3,
+            "progress_model_calls": 1
+          }
+        ],
+        "workbook": [
+          {
+            "progress_ms": 837.4,
+            "artifact_ms": 1763.0,
+            "total_ms": 2260.2,
+            "model_calls": 5,
+            "progress_model_calls": 2
+          },
+          {
+            "progress_ms": 859.5,
+            "artifact_ms": 1629.0,
+            "total_ms": 2286.0,
+            "model_calls": 5,
+            "progress_model_calls": 2
+          },
+          {
+            "progress_ms": 834.0,
+            "artifact_ms": 1635.7,
+            "total_ms": 2285.4,
+            "model_calls": 5,
+            "progress_model_calls": 2
+          },
+          {
+            "progress_ms": 748.0,
+            "artifact_ms": 1560.0,
+            "total_ms": 2224.1,
+            "model_calls": 5,
+            "progress_model_calls": 2
+          },
+          {
+            "progress_ms": 854.2,
+            "artifact_ms": 1688.9,
+            "total_ms": 2337.8,
+            "model_calls": 5,
+            "progress_model_calls": 2
+          }
+        ]
+      },
+      "medians": {
+        "chat": {
+          "progress_ms": null,
+          "artifact_ms": null,
+          "total_ms": 962.9,
+          "model_calls": 1,
+          "progress_model_calls": 0
+        },
+        "chat_with_tool": {
+          "progress_ms": 815.8,
+          "artifact_ms": null,
+          "total_ms": 1461.3,
+          "model_calls": 3,
+          "progress_model_calls": 1
+        },
+        "workbook": {
+          "progress_ms": 837.4,
+          "artifact_ms": 1635.7,
+          "total_ms": 2285.4,
+          "model_calls": 5,
+          "progress_model_calls": 2
+        }
+      }
+    },
+    "current": {
+      "environment": "Windows-10-10.0.22631-SP0",
+      "python": "3.11.16",
+      "linux_engine": "",
+      "model": "BenchmarkModel (100 ms)",
+      "image": "cloudpivot-document:task5-7ee52f4565",
+      "guided_visual": false,
+      "baseline_targets": {
+        "chat": {
+          "total_ms": 691.0
+        },
+        "chat_with_tool": {
+          "progress_ms": 550.0,
+          "total_ms": 950.0,
+          "progress_model_calls": 0
+        },
+        "workbook": {
+          "progress_ms": 560.0,
+          "artifact_ms": 1100.0,
+          "total_ms": 1440.0,
+          "progress_model_calls": 0
+        }
+      },
+      "samples": {
+        "chat": [
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 824.4,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 868.7,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 833.2,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 831.2,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": null,
+            "artifact_ms": null,
+            "total_ms": 969.9,
+            "model_calls": 1,
+            "progress_model_calls": 0
+          }
+        ],
+        "chat_with_tool": [
+          {
+            "progress_ms": 681.4,
+            "artifact_ms": null,
+            "total_ms": 1195.6,
+            "model_calls": 2,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 656.3,
+            "artifact_ms": null,
+            "total_ms": 1124.2,
+            "model_calls": 2,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 623.5,
+            "artifact_ms": null,
+            "total_ms": 1129.7,
+            "model_calls": 2,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 797.2,
+            "artifact_ms": null,
+            "total_ms": 1137.7,
+            "model_calls": 2,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 830.8,
+            "artifact_ms": null,
+            "total_ms": 1294.6,
+            "model_calls": 2,
+            "progress_model_calls": 0
+          }
+        ],
+        "workbook": [
+          {
+            "progress_ms": 673.3,
+            "artifact_ms": 1162.0,
+            "total_ms": 1811.7,
+            "model_calls": 3,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 747.2,
+            "artifact_ms": 1219.6,
+            "total_ms": 1726.3,
+            "model_calls": 3,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 680.4,
+            "artifact_ms": 1170.2,
+            "total_ms": 1634.7,
+            "model_calls": 3,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 715.0,
+            "artifact_ms": 1206.2,
+            "total_ms": 1853.6,
+            "model_calls": 3,
+            "progress_model_calls": 0
+          },
+          {
+            "progress_ms": 659.7,
+            "artifact_ms": 1277.5,
+            "total_ms": 1785.9,
+            "model_calls": 3,
+            "progress_model_calls": 0
+          }
+        ]
+      },
+      "medians": {
+        "chat": {
+          "progress_ms": null,
+          "artifact_ms": null,
+          "total_ms": 833.2,
+          "model_calls": 1,
+          "progress_model_calls": 0
+        },
+        "chat_with_tool": {
+          "progress_ms": 681.4,
+          "artifact_ms": null,
+          "total_ms": 1137.7,
+          "model_calls": 2,
+          "progress_model_calls": 0
+        },
+        "workbook": {
+          "progress_ms": 680.4,
+          "artifact_ms": 1206.2,
+          "total_ms": 1785.9,
+          "model_calls": 3,
+          "progress_model_calls": 0
+        }
+      }
+    }
+  }
+}

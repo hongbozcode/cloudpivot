@@ -23,6 +23,7 @@ from content.document_visuals import PAGED_FORMATS, VisualView, document_bytes, 
 from content.file_preview import VisualPreview
 from content.middleware.run_actions import current_actions
 from content.run_artifacts import file_fingerprint
+from content.run_timings import count, measure
 from content.tools.document_execution import WorkspacePath, _checked_path
 from content.workspace import get_workspace_root
 from utils.doc_utils.os_utils import workspace_path
@@ -106,6 +107,11 @@ def _save_checked_pages(root: Path, digest: str, pages: dict[int, VisualPreview]
 
 
 def inspect_document_layout_tool(model_name: str | PersonalModel | None):
+    async def review(model, blocks: list[str | dict]):
+        count('vision_model_calls')
+        with measure('vision_model'):
+            return await model.ainvoke([HumanMessage(content=blocks)])
+
     @tool
     async def inspect_document_layout(
         file_path: WorkspacePath, pages: Annotated[list[Position], Field(min_length=1, max_length=4)],
@@ -133,14 +139,14 @@ def inspect_document_layout_tool(model_name: str | PersonalModel | None):
             raise ToolException('版面质检超出图像模型输入预算，请减少每次检查的页数。')
         try:
             model = get_vlm(model_name)
-            result = await model.ainvoke([HumanMessage(content=blocks)])
+            result = await review(model, blocks)
             try:
                 checked = _checked_pages(result.text, set(rendered))
             except InvalidLayoutResult:
                 if budget is not None and tokens + count_tokens_approximately([HumanMessage(content=RETRY_PROMPT)]) > budget:
                     raise
                 blocks.append({'type': 'text', 'text': RETRY_PROMPT})
-                result = await model.ainvoke([HumanMessage(content=blocks)])
+                result = await review(model, blocks)
                 checked = _checked_pages(result.text, set(rendered))
         except InvalidLayoutResult as exc:
             raise ToolException('图像模型未返回可识别的逐页质检结果。') from exc

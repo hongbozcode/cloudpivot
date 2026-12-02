@@ -56,7 +56,7 @@ class BenchmarkModel(TestChatModel):
             yield ChatGenerationChunk(message=AIMessageChunk(content='处理完成。'))
 
 
-async def read_events(app, path, cookie, started):
+async def read_events(app, path, cookie, started, *, timeout=15, events=None):
     metrics = {'progress_ms': None, 'artifact_ms': None, 'total_ms': None}
     artifact = None
     first_request = True
@@ -78,22 +78,30 @@ async def read_events(app, path, cookie, started):
                 if not line.startswith('data: '):
                     continue
                 event = json.loads(line[6:])
+                if events is not None:
+                    events.append(event)
                 if event['type'] == 'progress' and metrics['progress_ms'] is None:
                     metrics['progress_ms'] = elapsed
                 if event['type'] == 'artifact' and artifact is None:
                     metrics['artifact_ms'] = elapsed
                     artifact = event['artifact_id']
                 if event['type'] == 'done':
-                    assert event['status'] == 'completed', event
+                    if events is None:
+                        assert event['status'] == 'completed', event
                     metrics['total_ms'] = elapsed
 
-    async with asyncio.timeout(15):
-        await app({
-            'type': 'http', 'asgi': {'version': '3.0', 'spec_version': '2.4'}, 'method': 'GET',
-            'scheme': 'http', 'http_version': '1.1', 'path': path, 'query_string': b'',
-            'headers': [(b'host', b'testserver'), (b'cookie', cookie)],
-        }, receive, send)
-    assert metrics['total_ms'] is not None
+    try:
+        async with asyncio.timeout(timeout):
+            await app({
+                'type': 'http', 'asgi': {'version': '3.0', 'spec_version': '2.4'}, 'method': 'GET',
+                'scheme': 'http', 'http_version': '1.1', 'path': path, 'query_string': b'',
+                'headers': [(b'host', b'testserver'), (b'cookie', cookie)],
+            }, receive, send)
+    except TimeoutError:
+        if events is None:
+            raise
+    if events is None:
+        assert metrics['total_ms'] is not None
     return metrics, artifact
 
 
