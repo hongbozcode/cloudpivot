@@ -108,7 +108,7 @@ async def open_runtime(
                 pinned.move_to_end(models)
                 return pinned[models]
 
-        runs = ChatRuns(chat, select_agent)
+        runs = ChatRuns(chat, select_agent, timeout_seconds=settings.run_timeout_seconds)
         cache = Redis.from_url(
             settings.redis_url, socket_timeout=0.5, socket_connect_timeout=0.5,
             retry=Retry(NoBackoff(), 0),

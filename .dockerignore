@@ -10,6 +10,8 @@
 !docker/
 !docker/deploy/
 !docker/deploy/Dockerfile
+!docker/deploy/Dockerfile.nginx
+!docker/deploy/nginx.conf
 !docker/deploy/web/
 !docker/deploy/web/**
 !docker/deploy/wheelhouse/

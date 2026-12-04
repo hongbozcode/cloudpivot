@@ -13,6 +13,16 @@ from main import create_app
 
 
 class AccountChatEndpointTest(unittest.TestCase):
+    def test_run_timeout_defaults_to_thirty_minutes_and_rejects_invalid_values(self):
+        with patch.dict(os.environ):
+            os.environ.pop('CLOUDPIVOT_RUN_TIMEOUT_SECONDS', None)
+            self.assertEqual(1800, WebSettings(_env_file=None).run_timeout_seconds)
+            for value in ('', '0', '-1', '2.5', '2.0', 'two'):
+                with self.subTest(value=value):
+                    os.environ['CLOUDPIVOT_RUN_TIMEOUT_SECONDS'] = value
+                    with self.assertRaisesRegex(ValueError, 'CLOUDPIVOT_RUN_TIMEOUT_SECONDS'):
+                        create_app(settings=WebSettings(_env_file=None))
+
     def test_account_features_require_database_configuration(self):
         with TestClient(create_app(settings=WebSettings(database_url='', redis_url='', _env_file=None))) as client:
             response = client.get('/api/auth/me')
@@ -364,6 +374,95 @@ class AccountChatIntegrationTest(unittest.TestCase):
         self.assertEqual(409, self.client.post(approval, json={'decision': 'approved'}).status_code)
         self.assertIn('"status": "cancelled"', self.client.get(stopped + '/events').text)
         self.assertEqual(2, len(calls))
+
+    def test_timeout_closes_pending_approval_and_retry_reads_original_attachment(self):
+        from time import monotonic, sleep
+
+        import httpx
+        from langchain_core.messages import AIMessageChunk, HumanMessage
+        from langchain_core.outputs import ChatGenerationChunk
+
+        from api.bootstrap import event_loop
+        from content.all_agent import AllAgent
+        from support_chat import ControlledMcp, RemoteToolChat, SkillChat, listen_for_event
+
+        class AttachmentChat(RemoteToolChat):
+            async def _astream(self, messages, stop=None, run_manager=None, *, remote_name=None, **kwargs):
+                last = messages[-1]
+                if isinstance(last, HumanMessage):
+                    path = last.text.splitlines()[-1].removeprefix('- ')
+                    yield SkillChat.call('read_file', file_path=path)
+                elif last.name == 'read_file':
+                    assert 'original timeout material' in last.text
+                    yield SkillChat.call(remote_name, month='October')
+                else:
+                    yield ChatGenerationChunk(message=AIMessageChunk(content='原附件已读取。'))
+
+        self.clients.close()
+        with patch.dict(os.environ, {'CLOUDPIVOT_RUN_TIMEOUT_SECONDS': '5'}):
+            settings = WebSettings(
+                database_url=self.app.state.settings.database_url,
+                redis_url=self.app.state.settings.redis_url,
+                cookie_secure=False,
+                _env_file=None,
+            )
+        self.app = create_app(settings=settings, agent_factory=lambda saver: AllAgent(
+            model=AttachmentChat(), checkpointer=saver,
+        ).agent)
+        self.client = self.clients.enter_context(TestClient(self.app, backend_options={'loop_factory': event_loop}))
+        remote = ControlledMcp()
+        self.enterContext(patch.object(httpx.AsyncHTTPTransport, 'handle_async_request', side_effect=remote.respond))
+        self.login('operator', 'operator-test-pass')
+        self.assertEqual(201, self.register('timeout-caller', self.create_invite()).status_code)
+        self.login('timeout-caller')
+        connections = '/api/mcp/connections'
+        response = self.client.post(connections, json={'name': '销售系统', 'url': 'https://8.8.8.8/mcp'})
+        self.assertEqual(201, response.status_code, response.text)
+        connection = f"{connections}/{response.json()['id']}"
+        discovered = self.client.post(connection + '/test')
+        self.assertEqual(200, discovered.status_code, discovered.text)
+        response = self.client.patch(connection + '/tools', json={
+            'catalog_id': discovered.json()['catalog_id'], 'tools': [{'name': 'sales', 'enabled': True}],
+        })
+        self.assertEqual(200, response.status_code, response.text)
+
+        session_id = self.client.post('/api/sessions').json()['id']
+        session = f'/api/sessions/{session_id}'
+        upload = self.client.post(session + '/files', params={'name': 'timeout.txt'}, content=b'original timeout material')
+        self.assertEqual(201, upload.status_code, upload.text)
+        attachment_id = upload.json()['id']
+        response = self.client.post(session + '/runs', json={'text': '读取附件', 'attachment_ids': [attachment_id]})
+        self.assertEqual(202, response.status_code, response.text)
+        original = response.json()
+        run = f"/api/runs/{original['id']}"
+        approval = listen_for_event(self.client, self.app, run + '/events', 'tool_approval')
+        self.assertEqual('pending', approval['status'])
+
+        deadline = monotonic() + 9
+        while monotonic() < deadline:
+            terminal = self.client.get(session).json()['latest_run']
+            if terminal['status'] != 'running':
+                break
+            sleep(0.1)
+        self.assertEqual('failed', terminal['status'])
+        self.assertEqual([], remote.calls)
+        self.assertIn('"status": "cancelled"', self.client.get(run + '/events').text)
+        response = self.client.post(f"{run}/approvals/{approval['tool_id']}", json={'decision': 'approved'})
+        self.assertEqual(409, response.status_code)
+
+        response = self.client.post(run + '/retry')
+        self.assertEqual(202, response.status_code, response.text)
+        retried = response.json()
+        self.assertEqual(session_id, retried['session_id'])
+        self.assertNotEqual(original['id'], retried['id'])
+        run = f"/api/runs/{retried['id']}"
+        approval = listen_for_event(self.client, self.app, run + '/events', 'tool_approval')
+        response = self.client.post(f"{run}/approvals/{approval['tool_id']}", json={'decision': 'approved'})
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertIn('"status": "completed"', self.client.get(run + '/events').text)
+        messages = self.client.get(session + '/messages').json()
+        self.assertEqual([attachment_id], messages[-2]['attachment_ids'])
+        self.assertEqual('原附件已读取。', messages[-1]['text'])
 
     def test_operator_imports_a_reviewed_legacy_workspace_for_the_target_account(self):
         from pathlib import Path

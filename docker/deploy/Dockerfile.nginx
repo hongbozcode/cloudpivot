@@ -1,0 +1,5 @@
+ARG CLOUDPIVOT_NGINX_BASE_IMAGE=nginx:1.28-alpine
+FROM ${CLOUDPIVOT_NGINX_BASE_IMAGE}
+COPY docker/deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/deploy/web/ /srv/cloudpivot/
+RUN test -s /srv/cloudpivot/index.html && test -d /srv/cloudpivot/assets

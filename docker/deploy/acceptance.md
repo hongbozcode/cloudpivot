@@ -1,4 +1,28 @@
-# 任务 06 Linux 发布验收
+# Linux Compose 发布验收
+
+## 2026-12-04 Nginx 与运行时限
+
+在 Linux 测试机 `192.168.150.200:8080` 使用 Docker Engine 26.1.4 和 Compose 2.27.1。Nginx 提供 React `aec741d` 构建产物并转发同域 API。部署启用 `CLOUDPIVOT_RUN_TIMEOUT_SECONDS=1800`，测试网段 HTTP 入口设置 `CLOUDPIVOT_COOKIE_SECURE=false`。沿用原 `cloudpivot` 项目和 PostgreSQL、工作区数据卷。
+
+| 服务 | 容器 | 镜像 |
+| --- | --- | --- |
+| 站点 | `cloudpivot-nginx-final` | `cloudpivot-nginx:final` |
+| API | `cloudpivot-api-final` | `cloudpivot-api:final` |
+| PostgreSQL | `cloudpivot-postgres-final` | `postgres:18.7` |
+| Redis | `cloudpivot-redis-final` | `redis:8.10.3` |
+
+文档执行使用 `cloudpivot-document:final`，由 API 在调用时启动。Linux 拉取 Nginx 基础镜像超时后，从 Docker Hub 中转并校验官方镜像层。API 复用前次发布且依赖锁一致的安装层，文档镜像沿用已有构建。本次实测了 Nginx 构建、站点与全部运行服务，默认基础镜像组合的联网全量重建仍待验证。
+
+| 验收 | 结果 |
+| --- | --- |
+| 运行时限 | 同一公开 API 回归在旧运行器上复现超时配置未生效。新版以 5 秒配置启动，等待中的审批关闭，运行进入 `failed`，迟到的批准返回 `409`。同一任务重试后读取原附件，批准后完成。默认值和六种无效值通过回归。 |
+| Nginx 浏览器链路 | 在同一 Linux 主机用相同镜像启动独立验收实例和可控智能体。Edge 通过 Nginx 完成登录、有效邀请页刷新和注册、设置页直达和刷新、上传带中文及 `+` 的文件名、运行、文本预览及下载。 |
+| 上传大小 | 附件和 Skill ZIP 的 25 MiB 请求均返回 `201`，增加 1 字节后均返回含大小提示的 JSON `413`。 |
+| SSE | 第一段回复出现时 API 仍报告 `running`。中断浏览器连接后，UI 从已有事件序号重新请求，最终显示完整的两段回复。 |
+| 重建 API | 部署实例重建 API 后，原 Nginx 容器继续响应 `/api/health`。隔离验收实例将 API 地址从 `172.20.0.4` 换到 `172.20.0.6`，原 Nginx 容器继续提供健康检查和重新登录，聊天历史保留，下载产物的 SHA-256 一致。 |
+| 自动测试 | Linux 后端 49 项通过，含 PostgreSQL、Redis 和真实文档容器用例。前端类型检查、构建通过，Playwright 10 项通过、10 项需要专用模型或账号配置而跳过。 |
+
+## 2026-12-02 任务 06 Linux 发布验收
 
 验收日期为 2026-12-02。目标主机运行 CentOS 7 x86_64、Docker Engine 26.1.4 和 Compose 2.27.1。React 使用 `d7102b3` 构建。后端使用 `358c78e` 加任务 06 的代码，运行在 `cloudpivot-api:task06-final`，文档镜像为 `cloudpivot-document:task06`。
 

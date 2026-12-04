@@ -29,7 +29,6 @@ COPY content /app/content
 COPY core /app/core
 COPY utils /app/utils
 COPY main.py /app/main.py
-COPY docker/deploy/web /app/web
 RUN install -d -o 10001 -g 10001 /agent_files && \
     touch /agent_files/.volume && chown 10001:10001 /agent_files/.volume
 USER 10001:10001

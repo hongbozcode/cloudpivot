@@ -59,6 +59,7 @@ class WebSettings(BaseSettings):
     cors_origins: CommaSeparated = Field((), validation_alias='CLOUDPIVOT_CORS_ORIGINS')
     cookie_secure: bool = Field(True, validation_alias='CLOUDPIVOT_COOKIE_SECURE')
     session_seconds: int = Field(7 * 24 * 60 * 60, gt=0)
+    run_timeout_seconds: int = Field(1800, validation_alias='CLOUDPIVOT_RUN_TIMEOUT_SECONDS')
     uvicorn_port: int = Field(8000, validation_alias='UVICORN_PORT', ge=0, le=65535)
     frontend_root: Path | None = Field(None, validation_alias='CLOUDPIVOT_FRONTEND_ROOT')
     base_llm: str = Field('', validation_alias='BASE_LLM')
@@ -78,6 +79,17 @@ class WebSettings(BaseSettings):
     @classmethod
     def parse_cookie_secure(cls, value):
         return value.strip().lower() != 'false' if isinstance(value, str) else value
+
+    @field_validator('run_timeout_seconds', mode='before')
+    @classmethod
+    def parse_run_timeout(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if value.isascii() and value.isdecimal():
+                value = int(value)
+        if type(value) is not int or value <= 0:
+            raise ValueError('单次运行时限必须是正整数秒数。')
+        return value
 
     @model_validator(mode='after')
     def derive_web_configuration(self) -> 'WebSettings':

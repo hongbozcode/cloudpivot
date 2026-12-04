@@ -74,10 +74,11 @@ class DeepChatAgent:
 class ChatRuns:
     def __init__(
         self, store: ChatStore,
-        select_agent: Callable[[RunModels], Awaitable[DeepChatAgent]],
+        select_agent: Callable[[RunModels], Awaitable[DeepChatAgent]], *, timeout_seconds: int,
     ):
         self.store = store
         self.select_agent = select_agent
+        self.timeout_seconds = timeout_seconds
         self.tasks: dict[UUID, asyncio.Task[None]] = {}
         self.stops: dict[UUID, asyncio.Task[None]] = {}
 
@@ -133,7 +134,7 @@ class ChatRuns:
             publish = partial(self.store.append_event, run_id)
             if run_input.remote_tools:
                 actions.remote_tools = RunRemoteTools(run_input.remote_tools, self.store.approvals, run_id, publish)
-            async with asyncio.timeout(300):
+            async with asyncio.timeout(self.timeout_seconds):
                 if run_input.personal_skills:
                     skill_directory = TemporaryDirectory(prefix='cloudpivot-skills-')
                     skill_root = Path(skill_directory.name)
