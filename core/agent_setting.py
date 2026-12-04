@@ -34,7 +34,6 @@ class AgentSettings(BaseSettings):
     minio_bucket_name: str | None = Field(None, validation_alias='MINIO_BUCKET_NAME')
     minio_console_port: str | None = Field(None, validation_alias='MINIO_CONSOLE_PORT')
     tavily_search_key: SecretStr = Field(SecretStr(''), validation_alias='TAVILY_SEARCH_KEY')
-    use_excel: bool = Field(False, validation_alias='USE_EXCEL')
     document_image: str = Field('', validation_alias='CLOUDPIVOT_DOCUMENT_IMAGE')
     document_reuse_per_run: bool = Field(False, validation_alias='CLOUDPIVOT_DOCUMENT_REUSE_PER_RUN')
     document_timings: bool = Field(False, validation_alias='CLOUDPIVOT_DOCUMENT_TIMINGS')
@@ -55,11 +54,6 @@ class AgentSettings(BaseSettings):
     @classmethod
     def default_workspace_root(cls, value):
         return value or Path('/agent_files')
-
-    @field_validator('use_excel', mode='before')
-    @classmethod
-    def parse_use_excel(cls, value):
-        return value.strip().lower() == 'true' if isinstance(value, str) else value
 
 
 def require_values(**values: str | SecretStr | None) -> tuple[str, ...]:
@@ -90,7 +84,6 @@ settings = AgentSettings()
 
 # These values are read by the existing Agent and workspace modules.
 ROOT_PATH_AGENT = settings.workspace_root
-USE_EXCEL = settings.use_excel
 DOCUMENT_IMAGE = settings.document_image.strip()
 DOCUMENT_REUSE_PER_RUN = settings.document_reuse_per_run
 DOCUMENT_TIMINGS = settings.document_timings

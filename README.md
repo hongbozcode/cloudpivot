@@ -88,7 +88,7 @@ uv run --locked python -m unittest discover -s tests -p test_document_execution.
 
 工作区默认存放在 `/agent_files/sessions-v1/<thread_id 的 SHA-256>`，可通过
 `AGENT_WORKSPACE_ROOT` 指定父目录。Agent 使用的虚拟路径仍从 `/` 开始。上传、生成文件、
-自定义 Skill、Excel 和下载归档都使用当前会话目录。内置 Skill 从只读的 `/builtin-skills/` 加载。
+自定义 Skill 和下载归档都使用当前会话目录。内置 Skill 从只读的 `/builtin-skills/` 加载。
 
 运营人员可从「旧工作区迁入」选择旧会话 ID 或服务端目录，预览文件及会话 Skill 后迁入目标账号的新会话。
 目录来源以 `CLOUDPIVOT_LEGACY_WORKSPACE_ROOT` 为根，默认使用 `AGENT_WORKSPACE_ROOT` 对应的目录。

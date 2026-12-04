@@ -93,7 +93,7 @@ class AccountChatIntegrationTest(unittest.TestCase):
         with asyncio.Runner(loop_factory=event_loop) as runner:
             runner.run(create_operator(test_url, 'operator', hash_password('operator-test-pass')))
         self.enterContext(patch.multiple(
-            config, USE_EXCEL=False, TAVILY_SEARCH_KEY='', ROOT_PATH_AGENT=self.enterContext(TemporaryDirectory()),
+            config, TAVILY_SEARCH_KEY='', ROOT_PATH_AGENT=self.enterContext(TemporaryDirectory()),
         ))
         settings = WebSettings(
             database_url=test_url,
@@ -650,11 +650,8 @@ class AccountChatIntegrationTest(unittest.TestCase):
         from openpyxl import load_workbook
         from pptx import Presentation
         from pypdfium2 import PdfDocument
-        from core import agent_setting as config
         from support_chat import DocumentChat
 
-        self.enterContext(patch.object(config, 'USE_EXCEL', True))
-        self.enterContext(patch('content.mcps.excel_mcp.get_tools', side_effect=FileNotFoundError))
         self.chat_model = DocumentChat
         self.login('operator', 'operator-test-pass')
         session = self.client.post('/api/sessions').json()['id']
@@ -752,7 +749,7 @@ class AccountChatIntegrationTest(unittest.TestCase):
             'text': '读取他人的附件', 'attachment_ids': [sources['docx']],
         }).status_code)
 
-    def test_reads_legacy_xls_with_the_existing_file_tool(self):
+    def test_reads_and_previews_legacy_xls(self):
         from struct import pack
 
         from support_chat import DocumentChat
@@ -767,9 +764,14 @@ class AccountChatIntegrationTest(unittest.TestCase):
         self.chat_model = DocumentChat
         self.login('operator', 'operator-test-pass')
         session = self.client.post('/api/sessions').json()['id']
-        uploaded = self.client.post(f'/api/sessions/{session}/files', params={'name': 'legacy.xls'}, content=workbook)
+        files = f'/api/sessions/{session}/files'
+        uploaded = self.client.post(files, params={'name': 'legacy.xls'}, content=workbook)
         self.assertEqual(201, uploaded.status_code, uploaded.text)
-        self.assertIn('Legacy East', self.document_run(session, '读取旧工作簿', [uploaded.json()['id']]))
+        file_id = uploaded.json()['id']
+        self.assertIn('Legacy East', self.document_run(session, '读取旧工作簿', [file_id]))
+        preview = self.client.get(f'{files}/{file_id}/preview')
+        self.assertEqual(200, preview.status_code, preview.text)
+        self.assertEqual([['Region'], ['Legacy East']], preview.json()['rows'])
 
     def test_preview_formats_and_download_fallback(self):
         from base64 import b64decode

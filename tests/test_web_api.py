@@ -27,7 +27,7 @@ class SettingsTest(unittest.TestCase):
                 'UVICORN_PORT=8002\n'
                 'OPENAI_API_KEY=test-key\n'
                 'AGENT_WORKSPACE_ROOT=\n'
-                'USE_EXCEL=true\n',
+                'CLOUDPIVOT_DOCUMENT_IMAGE=test-document-image\n',
                 encoding='utf-8',
             )
             web = WebSettings(_env_file=env_file)
@@ -45,7 +45,7 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual('process-model', agent.base_llm)
         self.assertEqual('test-key', agent.openai_api_key.get_secret_value())
         self.assertEqual(Path('/agent_files'), agent.workspace_root)
-        self.assertTrue(agent.use_excel)
+        self.assertEqual('test-document-image', agent.document_image)
 
 
 class HealthEndpointTest(unittest.TestCase):

@@ -66,11 +66,6 @@ class AllAgent:
         backend = create_workspace_backend()
         skills = [PERSONAL_SKILLS_PATH, f'{skill_root}/', '/builtin-skills/']
         budget = [ModelBudget(selected_model, backend, input_budget)] if input_budget is not None else []
-        subagents = self._get_subagent(selected_model, budget)
-        if subagents:
-            prompt += '''
-             仅在用户明确要求旧版 Excel 兼容流程时委派给 excel-agent，并提供工作区路径。
-             '''
 
         middleware: list[AgentMiddleware[Any, Any, Any]] = [
             RemoteToolsMiddleware(),
@@ -90,7 +85,6 @@ class AllAgent:
         self.agent = create_deep_agent(
             model=selected_model,
             checkpointer=checkpointer,
-            subagents=subagents,
             tools=self._get_tools(), # 工具函数列表
             backend=backend,
             skills=skills,
@@ -98,18 +92,6 @@ class AllAgent:
             middleware=middleware,
         )
         logger.info("AllAgent 初始化成功")
-
-    def _get_subagent(self, model: BaseChatModel, budget: list[ModelBudget]):
-        subs = []
-        if cfg.USE_EXCEL:
-            try:
-                from content.subagents import excel_agent
-
-                subs.append(excel_agent.get_agent(model, budget))
-            except Exception as exc:
-                logger.warning('旧版 Excel MCP 工具暂不可用：%s', type(exc).__name__)
-        return subs
-
 
     def _get_tools(self):
         tools=[global_tools.get_current_time,

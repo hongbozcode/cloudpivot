@@ -124,7 +124,7 @@ class DocumentDeliveryTest(DocumentWorkspace):
                 cleaned.set()
             raise DocumentContainerError('容器运行结束。')
 
-        with patch.multiple(config, DOCUMENT_IMAGE='test-image', USE_EXCEL=False, TAVILY_SEARCH_KEY=''), patch(
+        with patch.multiple(config, DOCUMENT_IMAGE='test-image', TAVILY_SEARCH_KEY=''), patch(
             'content.tools.document_execution.run_document_container', run_container,
         ):
             agent = AllAgent(model=DocumentChat()).agent
