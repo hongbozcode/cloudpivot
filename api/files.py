@@ -66,7 +66,7 @@ async def upload_file(
                 await asyncio.to_thread(source.write, chunk)
             file = await app.files.upload(account.id, session_id, name, cast(BinaryIO, source))
     except ReadOnlyWorkspace as exc:
-        raise HTTPException(409, '运行中或已归档的会话无法上传文件。') from exc
+        raise HTTPException(409, '任务正在运行或已归档，无法上传文件。') from exc
     except (ClientDisconnect, OSError, ValueError) as exc:
         raise HTTPException(400, '文件上传失败，请重试。') from exc
     if file is None:

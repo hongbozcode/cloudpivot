@@ -66,7 +66,7 @@ class ChatStore:
     async def create_session(self, account_id: UUID) -> dict:
         async with self.database.begin() as conn:
             result = await conn.execute(
-                insert(chat_sessions).values(id=uuid4(), account_id=account_id).returning(*_session_columns)
+                insert(chat_sessions).values(id=uuid4(), account_id=account_id, title='新任务').returning(*_session_columns)
             )
             return dict(result.mappings().one())
 

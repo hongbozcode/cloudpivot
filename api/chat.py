@@ -20,7 +20,7 @@ from content.run_artifacts import artifact_path
 
 
 router = APIRouter(prefix='/api', dependencies=[Depends(require_write_origin)])
-SESSION_MISSING = '会话不存在或无权访问。'
+SESSION_MISSING = '任务不存在或无权访问。'
 RUN_MISSING = '运行不存在或无权访问。'
 
 
@@ -148,11 +148,11 @@ async def _start_run(
     try:
         result = await app.chat.begin(account.id, session_id, text, attachment_ids=attachment_ids or [], retry_of=retry_of)
     except SessionArchived as exc:
-        raise HTTPException(409, '会话已归档。请新建会话后发送。') from exc
+        raise HTTPException(409, '任务已归档。请新建任务后发送。') from exc
     except RunNotRetryable as exc:
         raise HTTPException(409, '当前运行不能重试。') from exc
     except InvalidAttachments as exc:
-        raise HTTPException(422, '有附件不可用，请从当前会话重新添加。') from exc
+        raise HTTPException(422, '有附件不可用，请从当前任务重新添加。') from exc
     except DailyLimitReached as exc:
         raise HTTPException(429, f'今日已使用 {exc.used} 次平台模型运行，当前上限为 {exc.limit} 次。历史和文件仍可查看。') from exc
     if result is None:

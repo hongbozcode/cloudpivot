@@ -155,7 +155,7 @@ async def session_skills(session_id: UUID):
     try:
         return await asyncio.to_thread(list_session_skills, session_id)
     except (ValueError, OSError) as exc:
-        raise HTTPException(422, '会话技能目录无法读取。') from exc
+        raise HTTPException(422, '任务技能目录无法读取。') from exc
 
 
 @session_router.get('/{name}', response_model=SessionSkillPreview)
@@ -184,7 +184,7 @@ async def publish_session_skill(account: CurrentAccount, app: Runtime, session_i
     except SkillPublishBusy as exc:
         raise HTTPException(409, '请在本次运行结束后再加入个人技能库。') from exc
     except SkillRevisionChanged as exc:
-        raise HTTPException(409, '会话 Skill 已更新。请重新查看预览后再加入个人技能库。') from exc
+        raise HTTPException(409, '任务 Skill 已更新。请重新查看预览后再加入个人技能库。') from exc
     except SkillFormatError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (ValueError, OSError) as exc:

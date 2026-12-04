@@ -1133,7 +1133,9 @@ class AccountChatIntegrationTest(unittest.TestCase):
         self.assertEqual(201, self.register('alice', self.create_invite()).status_code)
         self.assertEqual(201, self.register('bob', self.create_invite()).status_code)
         self.login('alice')
-        session_id = self.client.post('/api/sessions', json={}).json()['id']
+        session = self.client.post('/api/sessions', json={}).json()
+        self.assertEqual('新任务', session['title'])
+        session_id = session['id']
         second_id = self.client.post('/api/sessions', json={}).json()['id']
         path = f'/api/sessions/{session_id}'
         self.assertEqual('新标题', self.client.patch(path, json={'title': '新标题'}).json()['title'])

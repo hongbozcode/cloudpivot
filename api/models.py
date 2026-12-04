@@ -152,7 +152,7 @@ async def set_session_models(session_id: UUID, body: ChoiceUpdate, account: Curr
         if row is None:
             raise HTTPException(404, SESSION_MISSING)
         if row.archived_at is not None:
-            raise HTTPException(409, '已归档的会话无法修改模型。')
+            raise HTTPException(409, '已归档的任务无法修改模型。')
         await lock_account(conn, account.id)
         choices = body.apply(await model_choices(conn, account.id, session_id))
         if not await save_choices(conn, account.id, choices, session_id):

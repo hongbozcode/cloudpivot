@@ -7,7 +7,7 @@ from api.bootstrap import WebRuntime
 
 def runtime(request: Request) -> WebRuntime:
     if request.app.state.runtime is None:
-        raise HTTPException(503, '账号和会话服务暂不可用。')
+        raise HTTPException(503, '账号和任务服务暂不可用。')
     return request.app.state.runtime
 
 
