@@ -13,6 +13,7 @@ from typing import cast
 from uuid import UUID
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
 from connection.chat import ChatStore, CompletedContext, RunInput, TerminalStatus
@@ -32,8 +33,9 @@ timing_logger = logging.getLogger('AllAgent')
 
 
 class DeepChatAgent:
-    def __init__(self, graph: CompiledStateGraph):
+    def __init__(self, graph: CompiledStateGraph, *, langfuse_public_key: str | None = None):
         self.graph = graph
+        self.langfuse_public_key = langfuse_public_key
 
     async def stream_answer(
         self, run_id: UUID, session_id: UUID, text: str,
@@ -53,9 +55,18 @@ class DeepChatAgent:
                 for message in context.messages
             ]
         state['messages'] = [*state['messages'], HumanMessage(content=text)]
+        run_config: RunnableConfig = {
+            'configurable': {'thread_id': str(run_id), 'workspace_id': str(session_id)},
+        }
+        if self.langfuse_public_key:
+            from langfuse.langchain import CallbackHandler
+
+            run_config['callbacks'] = [CallbackHandler(public_key=self.langfuse_public_key)]
+            run_config['run_name'] = 'CloudPivot Agent'
+            run_config['metadata'] = {'cloudpivot_run_id': str(run_id)}
         stream = self.graph.astream(
             state,
-            config={'configurable': {'thread_id': str(run_id), 'workspace_id': str(session_id)}},
+            config=run_config,
             stream_mode='messages', version='v2', durability='sync',
         )
         # LangGraph's astream is an async generator, exposed as AsyncIterator in its overloads.

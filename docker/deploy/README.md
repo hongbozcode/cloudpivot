@@ -39,6 +39,10 @@ FastAPI 通过本机 Docker Socket 启动短命文档容器。读取 Socket 的�
 
 离线主机可在联网的同架构 Linux 上先构建 Nginx 站点、API 与文档镜像，拉取 PostgreSQL 和 Redis 镜像，再用 `docker save` 和 `docker load` 传输。分别在 `deploy.env` 记录 `CLOUDPIVOT_NGINX_IMAGE`、`CLOUDPIVOT_API_IMAGE`、`CLOUDPIVOT_DOCUMENT_IMAGE`、`CLOUDPIVOT_POSTGRES_IMAGE` 和 `CLOUDPIVOT_REDIS_IMAGE` 对应的离线镜像引用，然后以 `up -d --wait --no-build --pull never` 启动。备份时同时记录镜像 ID 和两个源码提交。
 
+## Langfuse 追踪
+
+在 `platform.env` 中填写 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY` 和 `LANGFUSE_SECRET_KEY`。地址使用 API 容器能访问的 Langfuse HTTP 入口，密钥从对应的 Langfuse 项目生成。自托管服务使用 Langfuse 4.59.0 或更新版本。更新 API 镜像并重建 API 容器后，发起一次包含工具调用的测试对话，在 Langfuse 的 Traces 页面查看模型和工具调用。
+
 ## 单次运行时限
 
 在 `deploy.env` 设置 `CLOUDPIVOT_RUN_TIMEOUT_SECONDS`，默认 `1800` 秒。修改后使用 `docker compose --env-file docker/deploy/deploy.env up -d --wait api` 重建 API。空值、零、负数、小数或非数字会使 API 启动失败，`docker compose --env-file docker/deploy/deploy.env logs api` 会指出配置项需要正整数秒数。工具审批等待计入单次运行时限。超时后，用户可在原任务重试并复用原附件。文档工具时限和 SSE 空闲检测独立计时。

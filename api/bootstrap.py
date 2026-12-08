@@ -84,6 +84,17 @@ async def open_runtime(
         chat = ChatStore(database, platform)
         await chat.interrupt_pending()
 
+        langfuse_public_key = None
+        langfuse_url = settings.langfuse_base_url.strip()
+        public_key = settings.langfuse_public_key.strip()
+        secret_key = settings.langfuse_secret_key.get_secret_value().strip()
+        if langfuse_url and public_key and secret_key:
+            from langfuse import Langfuse
+
+            langfuse = Langfuse(base_url=langfuse_url, public_key=public_key, secret_key=secret_key)
+            langfuse_public_key = public_key
+            stack.push_async_callback(asyncio.to_thread, langfuse.flush)
+
         pinned: OrderedDict[RunModels, DeepChatAgent] = OrderedDict()
         building = asyncio.Lock()
 
@@ -96,7 +107,7 @@ async def open_runtime(
                 graph = build_agent(checkpointer, model=model, vlm=models.vlm, input_budget=budget)
             else:
                 graph = agent_factory(checkpointer)
-            return DeepChatAgent(graph)
+            return DeepChatAgent(graph, langfuse_public_key=langfuse_public_key)
 
         async def select_agent(models: RunModels) -> DeepChatAgent:
             async with building:

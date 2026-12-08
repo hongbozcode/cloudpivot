@@ -66,6 +66,9 @@ class WebSettings(BaseSettings):
     base_vlm: str = Field('', validation_alias='BASE_VLM')
     platform_llms: CommaSeparated = Field((), validation_alias='CLOUDPIVOT_PLATFORM_LLMS')
     platform_vlms: CommaSeparated = Field((), validation_alias='CLOUDPIVOT_PLATFORM_VLMS')
+    langfuse_base_url: str = Field('', validation_alias='LANGFUSE_BASE_URL')
+    langfuse_public_key: str = Field('', validation_alias='LANGFUSE_PUBLIC_KEY')
+    langfuse_secret_key: SecretStr = Field(SecretStr(''), validation_alias='LANGFUSE_SECRET_KEY', repr=False)
     legacy_workspace_root: str = Field('', validation_alias='CLOUDPIVOT_LEGACY_WORKSPACE_ROOT')
 
     @field_validator('cors_origins', 'platform_llms', 'platform_vlms', mode='before')
