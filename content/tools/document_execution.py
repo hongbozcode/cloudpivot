@@ -1,6 +1,5 @@
 import asyncio
 import base64
-import logging
 import stat
 from contextlib import ExitStack, closing
 from hashlib import sha256
@@ -19,7 +18,8 @@ from pydantic import BaseModel, Field
 from pypdfium2 import PdfDocument
 
 from content.document_container import (
-    ENVIRONMENT_REQUIRED, MAX_JOB_TIMEOUT, MAX_TRANSFER, DocumentContainerError, run_document_container,
+    ENVIRONMENT_REQUIRED, MAX_JOB_TIMEOUT, MAX_TRANSFER, DocumentContainerError, log_document_failure,
+    run_document_container,
 )
 from content.file_preview import MAX_PREVIEW_BYTES, pdf_lock
 from content.run_artifacts import is_artifact_path
@@ -30,7 +30,6 @@ from core import agent_setting as config
 from utils.doc_utils.os_utils import is_link, resolve_within, workspace_path
 
 
-logger = logging.getLogger(__name__)
 _publish_lock = Lock()
 WorkspacePath = Annotated[str, Field(min_length=1, max_length=500)]
 
@@ -38,6 +37,13 @@ WorkspacePath = Annotated[str, Field(min_length=1, max_length=500)]
 class DocumentOutput(BaseModel):
     path: WorkspacePath
     overwrite: bool = False
+
+
+class DocumentDeliveryError(ToolException):
+    def __init__(self, message: str, reason: str, *, stage: str = 'preflight'):
+        super().__init__(message)
+        self.reason = reason
+        self.stage = stage
 
 
 class FormulaReport(TypedDict):
@@ -52,22 +58,22 @@ def _checked_path(root: Path, path: str) -> Path:
             or any(part.endswith((' ', '.')) or PureWindowsPath(part).is_reserved()
                    or any(char in '\\:*?"<>|' or not char.isprintable() for char in part)
                    for part in relative.parts)):
-        raise ToolException('请使用当前会话工作区中的文件路径。')
+        raise DocumentDeliveryError('请使用当前会话工作区中的文件路径。', 'invalid_path')
     candidate = root.joinpath(*relative.parts)
     if resolve_within(candidate, root) != candidate or any(
         is_link(parent, missing=False) for parent in (candidate, *candidate.parents) if parent.is_relative_to(root)
     ):
-        raise ToolException('不能通过链接选择文件。')
+        raise DocumentDeliveryError('不能通过链接选择文件。', 'linked_path')
     return candidate
 
 
 def _read_file(path: Path, limit: int) -> bytes:
     if not path.is_file() or not stat.S_ISREG(path.stat().st_mode):
-        raise ToolException('声明的输入文件不存在。')
+        raise DocumentDeliveryError('声明的输入文件不存在。', 'file_missing')
     with path.open('rb') as stream:
         content = stream.read(limit + 1)
     if len(content) > limit:
-        raise ToolException('单文件限 25 MB，每次声明的文件合计限 32 MB。')
+        raise DocumentDeliveryError('单文件限 25 MB，每次声明的文件合计限 32 MB。', 'file_limit')
     return content
 
 
@@ -117,22 +123,22 @@ def _execute(
     timeout: int, stopped: Event,
 ) -> dict:
     if not config.DOCUMENT_IMAGE:
-        raise ToolException(ENVIRONMENT_REQUIRED)
+        raise DocumentDeliveryError(ENVIRONMENT_REQUIRED, 'image_not_configured')
 
     destinations = [_checked_path(root, output.path) for output in outputs]
     sources = [_checked_path(root, path) for path in inputs]
     destination_keys = {str(path).casefold() for path in destinations}
     if len(destination_keys) != len(destinations):
-        raise ToolException('每个正式产物需要使用不同的路径。')
+        raise DocumentDeliveryError('每个正式产物需要使用不同的路径。', 'duplicate_output_path')
     if any(str(parent).casefold() in destination_keys for target in destinations for parent in target.parents):
-        raise ToolException('正式产物路径不能同时作为另一个产物的目录。')
+        raise DocumentDeliveryError('正式产物路径不能同时作为另一个产物的目录。', 'conflicting_output_paths')
     for output, target in zip(outputs, destinations, strict=True):
         if target.suffix.lower() not in DOCUMENT_FORMATS:
-            raise ToolException('正式产物需要使用 PDF、PPTX、DOCX 或 XLSX 扩展名。')
+            raise DocumentDeliveryError('正式产物需要使用 PDF、PPTX、DOCX 或 XLSX 扩展名。', 'unsupported_output_format')
         if output.overwrite and target not in sources:
-            raise ToolException('覆盖的原件需要同时声明为输入。')
+            raise DocumentDeliveryError('覆盖的原件需要同时声明为输入。', 'overwrite_input_missing')
         if target.exists() and not output.overwrite:
-            raise ToolException('目标文件已存在，请另存为新文件。')
+            raise DocumentDeliveryError('目标文件已存在，请另存为新文件。', 'output_exists')
 
     payload = []
     fingerprints = {}
@@ -151,7 +157,7 @@ def _execute(
     }, timeout, stopped)
     returned = response.get('outputs')
     if not isinstance(returned, dict) or set(returned) != set(declared):
-        raise ToolException('隔离执行未返回所有声明的正式产物。')
+        raise DocumentDeliveryError('隔离执行未返回所有声明的正式产物。', 'incomplete_outputs', stage='host_validation')
 
     remaining = MAX_TRANSFER
     result = []
@@ -171,7 +177,7 @@ def _execute(
                 if target.suffix.lower() == '.xlsx':
                     entry['formulas'] = formulas
             except Exception as exc:
-                raise ToolException(f'产物校验失败，未交付 {output.path}。') from exc
+                raise DocumentDeliveryError(f'产物校验失败，未交付 {output.path}。', 'invalid_document', stage='host_validation') from exc
             result.append(entry)
             remaining -= len(data)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -186,9 +192,9 @@ def _execute(
                 _checked_path(root, output.path)
                 if output.overwrite:
                     if sha256(_read_file(target, MAX_PREVIEW_BYTES)).digest() != fingerprints[target]:
-                        raise ToolException('原件在运行期间已更新，请重新读取后再覆盖。')
+                        raise DocumentDeliveryError('原件在运行期间已更新，请重新读取后再覆盖。', 'original_changed', stage='publish')
                 elif target.exists():
-                    raise ToolException('目标文件已存在，请另存为新文件。')
+                    raise DocumentDeliveryError('目标文件已存在，请另存为新文件。', 'output_exists', stage='publish')
             if stopped.is_set():
                 raise ToolException('复杂文档任务已取消。')
             for output, target, temporary in replacements:
@@ -225,13 +231,20 @@ async def execute_document(
         stopped.set()
         await asyncio.gather(worker, return_exceptions=True)
         raise
-    except ToolException:
+    except DocumentDeliveryError as exc:
+        log_document_failure(exc.stage, exc.reason, operation='execute', inputs=len(inputs or ()), outputs=len(outputs))
         raise
     except DocumentContainerError as exc:
         raise ToolException(str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
-        logger.info('Document delivery failed (%s)', type(exc).__name__)
+        log_document_failure('delivery', 'io_or_validation_error', operation='execute', error_type=type(exc).__name__)
         raise ToolException('无法读取输入或保存产物，请检查当前会话的文件路径。') from exc
 
 
+def _invalid_tool_arguments(_error: Exception) -> str:
+    log_document_failure('preflight', 'invalid_tool_arguments', operation='execute')
+    return '请使用 Python 或 JavaScript 提供文档脚本，并声明至少一个正式产物。'
+
+
 execute_document.handle_tool_error = True
+execute_document.handle_validation_error = _invalid_tool_arguments

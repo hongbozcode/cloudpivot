@@ -52,6 +52,53 @@ class DocumentWorkspace(unittest.IsolatedAsyncioTestCase):
 
 
 class DocumentDeliveryTest(DocumentWorkspace):
+    async def test_document_failure_logs_docker_or_script_cause_without_raw_output(self):
+        from uuid import uuid4
+
+        run_id = str(uuid4())
+        self.run_config['configurable'] = {'thread_id': run_id, 'workspace_id': 'document-session'}
+        marker = (
+            b'CLOUDPIVOT_DOCUMENT_FAILURE '
+            b'{"stage":"script","reason":"script_exit","script_exit":1,"script_error":"FileNotFoundError"}\n'
+        )
+        cases = [
+            ([(1, b'', b'Cannot connect to the Docker daemon: private-host')], 'docker_create', 'daemon_unreachable'),
+            ([(0, b'', b''), (1, b'', b'private traceback\n' + marker)], 'script', 'script_exit'),
+        ]
+        for responses, stage, reason in cases:
+            with self.subTest(stage=stage), patch.object(config, 'DOCUMENT_IMAGE', 'test-image'), patch(
+                'content.document_container.shutil.which', return_value='docker',
+            ), patch('content.document_container._capture', side_effect=responses), patch(
+                'content.document_container._remove',
+            ), self.assertLogs('AllAgent.document', level='WARNING') as captured:
+                message = await self.run_script('private script', [{'path': '/private.pdf'}])
+            self.assertEqual('error', message.status)
+            logged = '\n'.join(captured.output)
+            self.assertIn(f'run_id={run_id}', logged)
+            self.assertIn(f'stage={stage}', logged)
+            self.assertIn(f'reason={reason}', logged)
+            if stage == 'script':
+                self.assertIn('script_error=FileNotFoundError', logged)
+            self.assertNotIn('private', logged)
+
+    async def test_bad_output_declaration_is_logged_before_docker_starts(self):
+        with patch.object(config, 'DOCUMENT_IMAGE', 'test-image'), patch(
+            'content.tools.document_execution.run_document_container',
+        ) as transport, self.assertLogs('AllAgent.document', level='WARNING') as captured:
+            message = await self.run_script('private script', [{'path': '/private.json'}])
+        self.assertEqual('error', message.status)
+        transport.assert_not_called()
+        self.assertIn('reason=unsupported_output_format', captured.output[0])
+        self.assertNotIn('private', captured.output[0])
+
+    async def test_missing_output_declaration_returns_a_logged_tool_error(self):
+        with self.assertLogs('AllAgent.document', level='WARNING') as captured:
+            message = await self.run_script('private script', [])
+        self.assertEqual('error', message.status)
+        self.assertIn('至少一个正式产物', message.text)
+        self.assertIn('reason=invalid_tool_arguments', captured.output[0])
+        self.assertNotIn('private', captured.output[0])
+
     async def test_complex_documents_explain_required_environment_when_disabled(self):
         with patch.object(config, 'DOCUMENT_IMAGE', ''):
             message = await self.run_script('raise AssertionError', [{'path': '/report.pdf'}])

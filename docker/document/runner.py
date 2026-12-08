@@ -7,6 +7,7 @@ import signal
 import stat
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
@@ -24,6 +25,55 @@ MAX_FILE = 25 * 1024 * 1024
 NAME = re.compile(r'[1-9][0-9]*(?:\.[a-z0-9]+)?')
 MAIN_NS = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 REL_NS = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+FAILURE_MARKER = 'CLOUDPIVOT_DOCUMENT_FAILURE '
+SCRIPT_ERRORS = {
+    'AssertionError', 'AttributeError', 'FileNotFoundError', 'ImportError', 'IndentationError', 'IndexError',
+    'KeyError', 'MemoryError', 'ModuleNotFoundError', 'NameError', 'OSError', 'PermissionError', 'ReferenceError',
+    'SyntaxError', 'TypeError', 'ValueError', 'ENOENT', 'EACCES', 'ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND',
+}
+
+
+class ScriptExit(ValueError):
+    def __init__(self, code: int, stderr: bytes):
+        super().__init__('Script failed')
+        self.details = {'script_exit': code}
+        # Only an allow-listed exception class and a line number cross the container boundary.
+        lines = stderr.decode('utf-8', errors='replace').splitlines()
+        for line in reversed(lines):
+            match = re.match(r"^(?:\s*code:\s*['\"])?([A-Za-z_]+)\b", line)
+            if match and match[1] in SCRIPT_ERRORS:
+                self.details['script_error'] = match[1]
+                break
+        for line in reversed(lines):
+            match = re.search(r'task\.py", line (\d{1,5})|task\.js:(\d{1,5})\b', line)
+            if match:
+                self.details['script_line'] = int(match[1] or match[2])
+                break
+
+
+def _report_failure(error: Exception) -> None:
+    stage = getattr(error, 'document_stage', 'setup')
+    details = {}
+    if isinstance(error, ScriptExit):
+        reason = 'script_exit'
+        details = error.details
+    elif isinstance(error, subprocess.TimeoutExpired):
+        reason = 'timeout'
+    elif isinstance(error, FileNotFoundError):
+        reason = 'missing_file'
+        if stage == 'output_files' and error.filename:
+            alias = Path(error.filename).name
+            if NAME.fullmatch(alias):
+                details['output_alias'] = alias
+    elif isinstance(error, PermissionError):
+        reason = 'permission_denied'
+    elif isinstance(error, OSError):
+        reason = 'io_error'
+    elif isinstance(error, subprocess.SubprocessError):
+        reason = 'subprocess_error'
+    else:
+        reason = 'bad_request'
+    print(FAILURE_MARKER + json.dumps({'stage': stage, 'reason': reason, **details}), file=sys.stderr, flush=True)
 
 
 @contextmanager
@@ -31,6 +81,9 @@ def measured(timings: dict, phase: str):
     started = monotonic()
     try:
         yield
+    except Exception as exc:
+        setattr(exc, 'document_stage', phase)
+        raise
     finally:
         timings[phase] = timings.get(phase, 0) + monotonic() - started
 
@@ -38,6 +91,14 @@ def measured(timings: dict, phase: str):
 def _job_environment(work: str) -> None:
     # Each runner process serves one request. Office converters and scripts can use a private home.
     os.environ.update(HOME=work, TMPDIR=work, XDG_CACHE_HOME=work, XDG_CONFIG_HOME=work)
+
+
+def _stderr_tail(stream) -> bytes:
+    tail = b''
+    with stream:
+        while chunk := stream.read(4096):
+            tail = (tail + chunk)[-8192:]
+    return tail
 
 
 def _formula_cells(path: Path):
@@ -149,18 +210,21 @@ def execute(request: dict, timings: dict) -> dict:
         executable, suffix = {'python': (sys.executable, 'py'), 'javascript': ('node', 'js')}[request['language']]
         script = root / f'task.{suffix}'
         script.write_text(request['script'], encoding='utf-8')
-        with measured(timings, 'script'):
+        with measured(timings, 'script'), ThreadPoolExecutor(max_workers=1) as readers:
             process = subprocess.Popen([executable, script], cwd=root, stdin=subprocess.DEVNULL,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+            assert process.stderr is not None
+            errors = readers.submit(_stderr_tail, process.stderr)
             try:
-                if process.wait(timeout=max(1, deadline - monotonic())):
-                    raise ValueError('Script failed')
+                status = process.wait(timeout=max(1, deadline - monotonic()))
             finally:
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
                 process.wait()
+            if status:
+                raise ScriptExit(status, errors.result())
 
         result = {}
         remaining = MAX_TRANSFER
@@ -189,6 +253,8 @@ def execute(request: dict, timings: dict) -> dict:
 
 
 if __name__ == '__main__':
+    timings: dict[str, float] = {}
+    framed = sys.argv[1:] == ['framed']
     try:
         if len(sys.argv) == 4 and sys.argv[1] == 'recalculate':
             sys.path.insert(0, str(SKILLS / 'xlsx/scripts'))
@@ -197,8 +263,6 @@ if __name__ == '__main__':
             setattr(recalc, 'MAX_LOCATIONS', sys.maxsize)
             reply = recalc.recalc(sys.argv[2], timeout=int(sys.argv[3]))
         else:
-            timings: dict[str, float] = {}
-            framed = sys.argv[1:] == ['framed']
             if framed:
                 print('CLOUDPIVOT_DOCUMENT_READY', flush=True)
             with measured(timings, 'input_receive'):
@@ -211,7 +275,11 @@ if __name__ == '__main__':
                 reply['timings'] = timings
                 print('CLOUDPIVOT_DOCUMENT_OUTPUT', flush=True)
         json.dump(reply, sys.stdout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as exc:
+        if framed:
+            _report_failure(exc)
         sys.exit(124)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        if framed:
+            _report_failure(exc)
         sys.exit(1)

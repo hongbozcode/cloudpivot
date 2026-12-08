@@ -25,6 +25,7 @@ class DocumentContainerScopeTest(unittest.TestCase):
                 process.__enter__.return_value = process
                 process.poll.return_value = 0
                 process.stdout = BytesIO(b'{}' if args[1:3] == ['container', 'start'] else b'')
+                process.stderr = BytesIO()
                 return process
 
             popen.side_effect = spawn
